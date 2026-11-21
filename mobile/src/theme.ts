@@ -118,8 +118,10 @@ export const styles = StyleSheet.create({
   transcriptRow: { backgroundColor: '#FFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.border, gap: 5 },
   transcriptRole: { color: colors.purple, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
   correctionCard: { backgroundColor: '#FFF', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border, gap: 6 },
-  correctionOriginal: { color: '#A33232', textDecorationLine: 'line-through', fontSize: 14 },
-  correctionBetter: { color: colors.green, fontSize: 16, fontWeight: '800' },
+  correctionOriginal: { color: colors.ink, fontSize: 16, lineHeight: 24 },
+  correctionBetter: { color: colors.ink, fontSize: 16, lineHeight: 24 },
+  mistakeWord: { color: '#B3261E', backgroundColor: '#FDE3E1', textDecorationLine: 'line-through', fontWeight: '700' },
+  fixedWord: { color: '#0F6E4C', backgroundColor: '#DDF3E9', fontWeight: '800' },
   correctionCaption: { color: colors.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1, marginTop: 3 },
 });
 

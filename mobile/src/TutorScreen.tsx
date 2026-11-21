@@ -9,6 +9,7 @@ import { api, apiForm } from './api';
 import { BoltIcon, CloseIcon, HangUpIcon, MicIcon, StopIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { useMiraVoice } from './miraVoice';
+import { diffWords } from './textDiff';
 import { styles } from './theme';
 import { Flag } from './Flag';
 import { LANGUAGES, PracticeLanguage } from './languages';
@@ -284,15 +285,26 @@ function ReviewScreen({ review, onExit }: { review: Review; onExit: () => void }
         <View style={styles.reportSummary}><Text style={styles.reportSummaryText}>{feedback.summary}</Text></View>
         <Text style={styles.sectionTitle}>Quick corrections</Text>
         {feedback.corrections.length === 0 && <Text style={styles.cardText}>No detailed corrections are available yet.</Text>}
-        {feedback.corrections.map((item, index) => (
+        {feedback.corrections.map((item, index) => {
+          const diff = diffWords(String(item.original ?? ''), String(item.better ?? ''));
+          return (
           <View key={index} style={styles.correctionCard}>
             <Text style={styles.correctionCaption}>YOU SAID</Text>
-            <Text style={styles.correctionOriginal}>{item.original}</Text>
+            <Text style={styles.correctionOriginal}>
+              {diff.original.map((token, i) => (
+                <Text key={i} style={token.changed ? styles.mistakeWord : undefined}>{token.text}</Text>
+              ))}
+            </Text>
             <Text style={styles.correctionCaption}>BETTER TO SAY</Text>
-            <Text style={styles.correctionBetter}>{item.better}</Text>
+            <Text style={styles.correctionBetter}>
+              {diff.better.map((token, i) => (
+                <Text key={i} style={token.changed ? styles.fixedWord : undefined}>{token.text}</Text>
+              ))}
+            </Text>
             <Text style={styles.cardText}>{item.explanation}</Text>
           </View>
-        ))}
+          );
+        })}
         <Text style={styles.sectionTitle}>Full conversation</Text>
         {messages.map((message, index) => (
           <View key={index} style={styles.transcriptRow}>
