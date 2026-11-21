@@ -7,7 +7,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 from .models import Conversation, ConversationTurn, ModelRun
-from .services import OPENING_MESSAGE
+from .services import FAREWELL_MESSAGE, OPENING_MESSAGE
 from .views import TutorFinishView, TutorVoiceView
 
 
@@ -42,7 +42,7 @@ class TutorTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["transcript"], "I visited my friend yesterday.")
         self.assertEqual(response.data["turn_count"], 1)
-        self.assertEqual(response.data["max_turns"], 10)
+        self.assertEqual(response.data["max_turns"], 5)
         self.assertFalse(response.data["completed"])
         self.assertEqual(ConversationTurn.objects.filter(role="user").count(), 1)
 
@@ -66,3 +66,28 @@ class TutorTests(APITestCase):
         )
         self.assertEqual(response.data["turns"][0]["content"], OPENING_MESSAGE)
         self.assertIsNotNone(Conversation.objects.get(id=conversation_id).completed_at)
+
+    @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="I like football.")
+    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
+    def test_mira_says_goodbye_then_last_reply_ends_with_review(self, post, _transcribe):
+        conversation_id = None
+        responses = []
+        for _ in range(5):
+            data = {"audio": SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")}
+            if conversation_id:
+                data["conversation_id"] = conversation_id
+            response = self.client.post("/api/tutor/voice/", data, format="multipart")
+            self.assertEqual(response.status_code, 201)
+            conversation_id = response.data["conversation_id"]
+            responses.append(response.data)
+
+        self.assertFalse(responses[3]["completed"])
+        self.assertEqual(responses[3]["reply"], FAREWELL_MESSAGE)
+        last = responses[4]
+        self.assertTrue(last["completed"])
+        self.assertEqual(last["reply"], "")
+        self.assertIn("summary", last["feedback"])
+        # opening + 5 learner turns + 4 Mira replies; no reply after the goodbye
+        self.assertEqual(ConversationTurn.objects.filter(conversation_id=conversation_id).count(), 10)
+        closing_call = post.call_args_list[3]
+        self.assertEqual(closing_call.kwargs["json"]["messages"][-1]["role"], "system")

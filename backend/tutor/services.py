@@ -18,6 +18,12 @@ class TutorReply:
 
 
 OPENING_MESSAGE = "Hi there! I'm Mira. What topic would you like to talk about today?"
+FAREWELL_MESSAGE = "It was really nice talking to you, but I have to go now. See you next time!"
+CLOSING_INSTRUCTION = (
+    "This is your last message of the call. React briefly to what the learner just said, "
+    "then say warmly that you have to go and that it was nice talking to them. "
+    "Do not ask a question."
+)
 
 
 class OllamaTutor:
@@ -29,12 +35,14 @@ class OllamaTutor:
         "finish with a natural question that keeps the learner talking in English."
     )
 
-    def reply(self, conversation: Conversation) -> TutorReply:
+    def reply(self, conversation: Conversation, closing: bool = False) -> TutorReply:
         started = perf_counter()
         turns = list(conversation.turns.order_by("-created_at")[:12])
         turns.reverse()
         messages = [{"role": "system", "content": self.system_prompt}]
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
+        if closing:
+            messages.append({"role": "system", "content": CLOSING_INSTRUCTION})
 
         try:
             response = httpx.post(
@@ -60,7 +68,7 @@ class OllamaTutor:
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             last_message = turns[-1].content if turns else ""
             return TutorReply(
-                content=(
+                content=FAREWELL_MESSAGE if closing else (
                     "The local tutor is offline, but your message was saved. "
                     f'You wrote: “{last_message}” Start Ollama and send another message '
                     "to continue the AI conversation."

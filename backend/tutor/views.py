@@ -12,7 +12,7 @@ from .serializers import TutorMessageSerializer, TutorVoiceSerializer
 from .services import OPENING_MESSAGE, OllamaTutor, WhisperTranscriber
 
 
-MAX_LEARNER_TURNS = 10
+MAX_LEARNER_TURNS = 5
 
 
 def get_or_create_conversation(user, data):
@@ -38,12 +38,35 @@ def complete_conversation(conversation, tutor):
 
 
 def add_tutor_turn(conversation, message, tutor):
+    """Save the learner's turn and Mira's answer.
+
+    The call lasts MAX_LEARNER_TURNS learner replies. Mira says goodbye in her answer to
+    the second-to-last turn, the learner replies once more, and the call ends with a review.
+    """
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.USER,
         content=message,
     )
-    reply = tutor.reply(conversation)
+    turn_count = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
+    completed = turn_count >= MAX_LEARNER_TURNS
+    result = {
+        "conversation_id": conversation.id,
+        "reply": "",
+        "provider": "none",
+        "model": "",
+        "latency_ms": 0,
+        "turn_count": turn_count,
+        "max_turns": MAX_LEARNER_TURNS,
+        "completed": completed,
+        "feedback": None,
+    }
+    if completed:
+        complete_conversation(conversation, tutor)
+        result["feedback"] = conversation.feedback
+        return result
+
+    reply = tutor.reply(conversation, closing=turn_count == MAX_LEARNER_TURNS - 1)
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.ASSISTANT,
@@ -57,21 +80,8 @@ def add_tutor_turn(conversation, message, tutor):
         success=reply.success,
         error=reply.error,
     )
-    turn_count = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
-    completed = turn_count >= MAX_LEARNER_TURNS
-    if completed:
-        complete_conversation(conversation, tutor)
-    return {
-        "conversation_id": conversation.id,
-        "reply": reply.content,
-        "provider": reply.provider,
-        "model": reply.model,
-        "latency_ms": reply.latency_ms,
-        "turn_count": turn_count,
-        "max_turns": MAX_LEARNER_TURNS,
-        "completed": completed,
-        "feedback": conversation.feedback if completed else None,
-    }
+    result.update(reply=reply.content, provider=reply.provider, model=reply.model, latency_ms=reply.latency_ms)
+    return result
 
 
 class TutorMessageView(APIView):
