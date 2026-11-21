@@ -45,6 +45,11 @@ The first recorded message downloads the configured multilingual `base` Whisper 
 into the persistent `whisper_models` Docker volume. That first transcription is
 slower; later turns reuse the local model.
 
+Mira speaks English with the phone's own voice. For French and German the app plays
+native neural voices (Piper `fr_FR-siwis-medium` and `de_DE-kerstin-medium`) from the
+speech service through `GET /api/tutor/speech/`; each voice downloads once into the same
+`whisper_models` volume on first use.
+
 Create an administrator inside the backend container when needed:
 
 ```powershell

@@ -11,7 +11,7 @@ from .models import Conversation, ConversationTurn, ModelRun
 from .languages import LANGUAGES
 from .scoring import score_conversation
 from .services import FAREWELL_MESSAGE, OPENING_MESSAGE
-from .views import TutorFinishView, TutorVoiceView
+from .views import TutorFinishView, TutorSpeechView, TutorVoiceView
 
 
 class TutorTests(APITestCase):
@@ -114,6 +114,25 @@ class TutorTests(APITestCase):
         response = self.client.post("/api/tutor/voice/", {"audio": audio, "language": "xx"}, format="multipart")
         self.assertEqual(response.status_code, 400)
 
+
+    @patch.object(TutorSpeechView.synthesizer, "synthesize", return_value=b"RIFFfake-wav")
+    def test_speech_returns_audio_in_requested_language(self, synthesize):
+        response = self.client.get("/api/tutor/speech/", {"text": "Bonjour !", "language": "fr"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "audio/wav")
+        self.assertEqual(response.content, b"RIFFfake-wav")
+        synthesize.assert_called_once_with("Bonjour !", "fr")
+
+    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("speech offline"))
+    def test_speech_reports_unavailable_service(self, _post):
+        response = self.client.get("/api/tutor/speech/", {"text": "Hallo", "language": "de"})
+        self.assertEqual(response.status_code, 503)
+
+    def test_speech_requires_login(self):
+        self.client.credentials()
+        response = self.client.get("/api/tutor/speech/", {"text": "Hallo", "language": "de"})
+        self.assertEqual(response.status_code, 401)
 
 class ScoringTests(TestCase):
     def test_score_uses_corrections_length_and_variety(self):

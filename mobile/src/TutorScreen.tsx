@@ -1,6 +1,5 @@
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { File } from 'expo-file-system';
-import * as Speech from 'expo-speech';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Text, View } from 'react-native';
@@ -9,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, apiForm } from './api';
 import { BoltIcon, CloseIcon, HangUpIcon, MicIcon, StopIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
+import { useMiraVoice } from './miraVoice';
 import { styles } from './theme';
 import { Flag } from './Flag';
 import { LANGUAGES, PracticeLanguage } from './languages';
@@ -51,16 +51,6 @@ function LanguagePicker({ onPick }: { onPick: (language: PracticeLanguage) => vo
   );
 }
 
-function speak(text: string, locale: string, setSpeaking: (value: boolean) => void) {
-  Speech.speak(text, {
-    language: locale, rate: 0.92,
-    onStart: () => setSpeaking(true),
-    onDone: () => setSpeaking(false),
-    onStopped: () => setSpeaking(false),
-    onError: () => setSpeaking(false),
-  });
-}
-
 function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token: string; language: PracticeLanguage; onExit: () => void }) {
   const openingMessage = language.opening;
   const insets = useSafeAreaInsets();
@@ -73,15 +63,17 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
   const [maxTurns, setMaxTurns] = useState(5);
   const [processing, setProcessing] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  const [speaking, setSpeaking] = useState(true);
+  const voice = useMiraVoice(language, token);
+  const speaking = voice.speaking;
   const [review, setReview] = useState<Review>();
   const [error, setError] = useState('');
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true }).catch(() => undefined);
-    speak(openingMessage, language.speechLocale, setSpeaking);
-    return () => { Speech.stop(); };
-  }, [openingMessage, language.speechLocale]);
+    voice.say(openingMessage);
+    // Say the greeting once when the call opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function startRecording() {
     if (processing || review) return;
@@ -91,8 +83,7 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
       Alert.alert('Microphone permission', 'Allow microphone access to practise speaking.');
       return;
     }
-    await Speech.stop();
-    setSpeaking(false);
+    await voice.stop();
     await recorder.prepareToRecordAsync();
     recorder.record();
   }
@@ -118,7 +109,7 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
       setTurnCount(result.turn_count);
       setMaxTurns(result.max_turns);
       setMessages(updated);
-      if (result.reply) speak(result.reply, language.speechLocale, setSpeaking);
+      if (result.reply) voice.say(result.reply);
       if (result.completed && result.feedback) setReview({ feedback: result.feedback, score: result.score, messages: updated });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to process the recording.');
@@ -129,8 +120,7 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
 
   async function endCall() {
     if (recorderState.isRecording) await recorder.stop();
-    await Speech.stop();
-    setSpeaking(false);
+    await voice.stop();
     if (!conversationId) {
       onExit();
       return;
@@ -148,7 +138,7 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
 
   async function leaveCall() {
     if (recorderState.isRecording) await recorder.stop();
-    await Speech.stop();
+    await voice.stop();
     onExit();
   }
 

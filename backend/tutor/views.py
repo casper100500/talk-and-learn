@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 import httpx
@@ -8,10 +9,10 @@ from rest_framework.views import APIView
 from learning.models import Lesson
 
 from .models import Conversation, ConversationTurn, ModelRun
-from .serializers import TutorMessageSerializer, TutorVoiceSerializer
+from .serializers import TutorMessageSerializer, TutorSpeechSerializer, TutorVoiceSerializer
 from .languages import get_language
 from .scoring import score_conversation
-from .services import OllamaTutor, WhisperTranscriber
+from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber
 
 
 MAX_LEARNER_TURNS = 5
@@ -151,3 +152,24 @@ class TutorFinishView(APIView):
                 ],
             }
         )
+
+
+class TutorSpeechView(APIView):
+    """Speak a line in Mira's voice for the chosen language (WAV audio)."""
+
+    synthesizer = SpeechSynthesizer()
+
+    def get(self, request):
+        serializer = TutorSpeechSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            audio = self.synthesizer.synthesize(data["text"], data["language"])
+        except httpx.HTTPError as exc:
+            return Response(
+                {"detail": f"Speech synthesis failed: {exc}"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        response = HttpResponse(audio, content_type="audio/wav")
+        response["Cache-Control"] = "private, max-age=3600"
+        return response

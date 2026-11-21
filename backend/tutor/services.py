@@ -128,6 +128,19 @@ class OllamaTutor:
             }
 
 
+class SpeechSynthesizer:
+    """Mira's voice: native neural voices (Piper) from the local speech service."""
+
+    def synthesize(self, text: str, language: str) -> bytes:
+        response = httpx.post(
+            f"{settings.SPEECH_URL}/synthesize",
+            json={"text": text, "language": language},
+            timeout=60,
+        )
+        response.raise_for_status()
+        return response.content
+
+
 class WhisperTranscriber:
     def transcribe(self, uploaded_file, language: str = "en") -> str:
         response = httpx.post(

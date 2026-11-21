@@ -4,3 +4,4 @@ av>=11,<19
 python-multipart>=0.0.20,<0.1
 uvicorn[standard]>=0.38,<0.39
 
+piper-tts>=1.8,<1.9
