@@ -1,3 +1,4 @@
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
 
@@ -22,4 +23,13 @@ class AuthenticationTests(APITestCase):
         me = self.client.get("/api/auth/me/")
         self.assertEqual(me.status_code, 200)
         self.assertEqual(me.data["email"], "learner@example.com")
+
+    @override_settings(DEBUG=True)
+    def test_development_session_is_reusable(self):
+        first = self.client.post("/api/auth/development-session/")
+        second = self.client.post("/api/auth/development-session/")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.data["token"], second.data["token"])
+        self.assertEqual(first.data["user"]["name"], "Learner")
 

@@ -1,4 +1,5 @@
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
@@ -9,7 +10,7 @@ import { ChatMessage, ConversationFeedback, Lesson, VoiceReply } from './types';
 
 const openingMessage = 'Hi, I am Mira. Tell me one thing you did yesterday.';
 
-export function TutorScreen({ lesson, token, onBack }: { lesson: Lesson; token: string; onBack: () => void }) {
+export function TutorScreen({ lesson, token }: { lesson: Lesson; token: string }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 200);
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: openingMessage }]);
@@ -51,7 +52,7 @@ export function TutorScreen({ lesson, token, onBack }: { lesson: Lesson; token: 
     setProvider('transcribing');
     try {
       const form = new FormData();
-      form.append('audio', { uri, name: 'answer.m4a', type: 'audio/mp4' } as unknown as Blob);
+      form.append('audio', new File(uri));
       form.append('lesson_id', String(lesson.id));
       if (conversationId) form.append('conversation_id', String(conversationId));
       const result = await apiForm<VoiceReply>('/tutor/voice/', form, token);
@@ -80,7 +81,6 @@ export function TutorScreen({ lesson, token, onBack }: { lesson: Lesson; token: 
   if (feedback) {
     return (
       <ScrollView contentContainerStyle={styles.voiceReportPage}>
-        <Pressable onPress={onBack}><Text style={styles.back}>‹ Back to lesson</Text></Pressable>
         <Text style={styles.eyebrow}>CONVERSATION COMPLETE</Text>
         <Text style={styles.title}>Your speaking report</Text>
         <View style={styles.reportSummary}><Text style={styles.reportSummaryText}>{feedback.summary}</Text></View>
@@ -107,7 +107,6 @@ export function TutorScreen({ lesson, token, onBack }: { lesson: Lesson; token: 
   return (
     <View style={styles.flex}>
       <View style={styles.voiceHeader}>
-        <Pressable onPress={onBack}><Text style={styles.back}>‹ Back</Text></Pressable>
         <View style={styles.voiceProgressTrack}><View style={[styles.voiceProgressFill, { width: `${progress * 100}%` }]} /></View>
         <Text style={styles.voiceProgressLabel}>{turnCount}/{maxTurns}</Text>
       </View>
