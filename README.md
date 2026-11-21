@@ -78,6 +78,11 @@ $env:EXPO_PUBLIC_API_URL = "http://192.168.1.100:8000/api"
 docker compose --profile tools run --rm --build android-build
 ```
 
+Live reload: Docker Desktop on Windows sends no file-change events through the
+`./mobile` bind mount, so the `mobile` service runs Metro from a container-local
+mirror that `mobile/scripts/metro-sync.js` updates every second. Edits on Windows
+reach the phone within a few seconds without restarting Metro or clearing caches.
+
 The phone and computer must be on the same network. This MVP records one phrase
 at a time in Expo Go. A later LiveKit development build can replace it with
 lower-latency streaming audio and an animated avatar.
