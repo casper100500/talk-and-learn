@@ -41,9 +41,11 @@ PostgreSQL stores its data in `data/postgres/` inside the project folder (git-ig
 so Docker cleanup such as `docker system prune --volumes` does not delete conversations.
 Stop the stack before copying or backing up that folder.
 
-The first recorded message downloads the configured multilingual `base` Whisper model (English, French and German)
-into the persistent `whisper_models` Docker volume. That first transcription is
-slower; later turns reuse the local model.
+Speech recognition uses Whisper `base` for English and the larger, much more accurate
+`medium` model for French and German (about 8 seconds per answer on a 4-core CPU).
+The models download once into the persistent `whisper_models` Docker volume and load
+in the background when the speech service starts. Change `WHISPER_MODEL_FR` /
+`WHISPER_MODEL_DE` in `compose.yaml` to `small` for faster but less accurate results.
 
 Mira speaks English with the phone's own voice. For French and German the app plays
 native neural voices (Piper `fr_FR-siwis-medium` and `de_DE-kerstin-medium`) from the
