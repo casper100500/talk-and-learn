@@ -1,9 +1,11 @@
+import json
 from dataclasses import dataclass
 from time import perf_counter
 
 import httpx
 from django.conf import settings
 
+from .languages import LANGUAGES, get_language
 from .models import Conversation
 
 
@@ -17,32 +19,38 @@ class TutorReply:
     error: str = ""
 
 
-OPENING_MESSAGE = "Hi there! I'm Mira. What topic would you like to talk about today?"
-FAREWELL_MESSAGE = "It was really nice talking to you, but I have to go now. See you next time!"
-CLOSING_INSTRUCTION = (
-    "This is your last message of the call. React briefly to what the learner just said, "
-    "then say warmly that you have to go and that it was nice talking to them. "
-    "Do not ask a question."
-)
+OPENING_MESSAGE = LANGUAGES["en"].opening
+FAREWELL_MESSAGE = LANGUAGES["en"].farewell
+
+
+def system_prompt(language: str) -> str:
+    return (
+        f"You are Mira, a friendly {language} tutor on a voice call. The learner is practising "
+        f"{language} and chooses the topic, so follow their lead. Speak only in {language}. "
+        "Your words are spoken aloud: reply in one to three short, simple sentences with no "
+        "markdown, lists, or emoji. Correct an important mistake gently when it helps, one "
+        "point at a time, and finish with a natural question that keeps the learner talking."
+    )
+
+
+def closing_instruction(language: str) -> str:
+    return (
+        f"This is your last message of the call. In {language}, react briefly to what the "
+        "learner just said, then say warmly that you have to go and that it was nice talking "
+        "to them. Do not ask a question."
+    )
 
 
 class OllamaTutor:
-    system_prompt = (
-        "You are Mira, a friendly English tutor on a voice call. The learner chooses "
-        "the topic, so follow their lead. Your words are spoken aloud: reply in one to "
-        "three short sentences of plain spoken English with no markdown, lists, or emoji. "
-        "Correct an important mistake gently when it helps, one point at a time, and "
-        "finish with a natural question that keeps the learner talking in English."
-    )
-
     def reply(self, conversation: Conversation, closing: bool = False) -> TutorReply:
         started = perf_counter()
+        language = get_language(conversation.language)
         turns = list(conversation.turns.order_by("-created_at")[:12])
         turns.reverse()
-        messages = [{"role": "system", "content": self.system_prompt}]
+        messages = [{"role": "system", "content": system_prompt(language.name)}]
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if closing:
-            messages.append({"role": "system", "content": CLOSING_INSTRUCTION})
+            messages.append({"role": "system", "content": closing_instruction(language.name)})
 
         try:
             response = httpx.post(
@@ -68,7 +76,7 @@ class OllamaTutor:
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             last_message = turns[-1].content if turns else ""
             return TutorReply(
-                content=FAREWELL_MESSAGE if closing else (
+                content=language.farewell if closing else (
                     "The local tutor is offline, but your message was saved. "
                     f'You wrote: “{last_message}” Start Ollama and send another message '
                     "to continue the AI conversation."
@@ -81,16 +89,17 @@ class OllamaTutor:
             )
 
     def feedback(self, conversation: Conversation) -> dict:
-        import json
-
+        language = get_language(conversation.language).name
         learner_lines = [
             turn.content
             for turn in conversation.turns.filter(role="user").order_by("created_at")
         ]
         prompt = (
-            "Review this English learner conversation. Return only valid JSON with keys "
-            '"summary" (one encouraging sentence) and "corrections" (an array of at most '
-            'five objects with "original", "better", and "explanation"). Do not use markdown.\n\n'
+            f"Review this {language} learner conversation. Return only valid JSON with keys "
+            '"summary" (one encouraging sentence in English) and "corrections" (an array of at '
+            'most five objects with "original" (the learner\'s words), "better" (a corrected '
+            f'version in {language}), and "explanation" (one short sentence in English)). '
+            "Only include real mistakes. Do not use markdown.\n\n"
             + "\n".join(f"Learner: {line}" for line in learner_lines)
         )
         try:
@@ -109,16 +118,18 @@ class OllamaTutor:
             return {
                 "summary": str(data.get("summary", "Good work completing the conversation.")),
                 "corrections": list(data.get("corrections", []))[:5],
+                "reviewed": True,
             }
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return {
                 "summary": "Conversation completed. Start Ollama to generate detailed corrections.",
                 "corrections": [],
+                "reviewed": False,
             }
 
 
 class WhisperTranscriber:
-    def transcribe(self, uploaded_file) -> str:
+    def transcribe(self, uploaded_file, language: str = "en") -> str:
         response = httpx.post(
             f"{settings.SPEECH_URL}/transcribe",
             files={
@@ -128,6 +139,7 @@ class WhisperTranscriber:
                     uploaded_file.content_type or "audio/mp4",
                 )
             },
+            data={"language": language},
             timeout=120,
         )
         response.raise_for_status()
@@ -135,4 +147,3 @@ class WhisperTranscriber:
         if not text:
             raise ValueError("No speech was detected.")
         return text
-

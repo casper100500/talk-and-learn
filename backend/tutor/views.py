@@ -9,7 +9,9 @@ from learning.models import Lesson
 
 from .models import Conversation, ConversationTurn, ModelRun
 from .serializers import TutorMessageSerializer, TutorVoiceSerializer
-from .services import OPENING_MESSAGE, OllamaTutor, WhisperTranscriber
+from .languages import get_language
+from .scoring import score_conversation
+from .services import OllamaTutor, WhisperTranscriber
 
 
 MAX_LEARNER_TURNS = 5
@@ -21,11 +23,12 @@ def get_or_create_conversation(user, data):
     lesson = None
     if lesson_id := data.get("lesson_id"):
         lesson = get_object_or_404(Lesson, id=lesson_id, is_published=True)
-    conversation = Conversation.objects.create(user=user, lesson=lesson)
+    language = get_language(data.get("language"))
+    conversation = Conversation.objects.create(user=user, lesson=lesson, language=language.code)
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.ASSISTANT,
-        content=OPENING_MESSAGE,
+        content=language.opening,
     )
     return conversation
 
@@ -33,8 +36,14 @@ def get_or_create_conversation(user, data):
 def complete_conversation(conversation, tutor):
     if not conversation.completed_at:
         conversation.feedback = tutor.feedback(conversation)
+        learner_lines = list(
+            conversation.turns.filter(role=ConversationTurn.Role.USER)
+            .order_by("created_at", "id")
+            .values_list("content", flat=True)
+        )
+        conversation.score = score_conversation(learner_lines, conversation.feedback)
         conversation.completed_at = timezone.now()
-        conversation.save(update_fields=("feedback", "completed_at", "updated_at"))
+        conversation.save(update_fields=("feedback", "score", "completed_at", "updated_at"))
 
 
 def add_tutor_turn(conversation, message, tutor):
@@ -60,10 +69,12 @@ def add_tutor_turn(conversation, message, tutor):
         "max_turns": MAX_LEARNER_TURNS,
         "completed": completed,
         "feedback": None,
+        "score": None,
     }
     if completed:
         complete_conversation(conversation, tutor)
         result["feedback"] = conversation.feedback
+        result["score"] = conversation.score
         return result
 
     reply = tutor.reply(conversation, closing=turn_count == MAX_LEARNER_TURNS - 1)
@@ -108,7 +119,7 @@ class TutorVoiceView(APIView):
         if conversation.completed_at:
             return Response({"detail": "This conversation is already complete."}, status=status.HTTP_409_CONFLICT)
         try:
-            transcript = self.transcriber.transcribe(data["audio"])
+            transcript = self.transcriber.transcribe(data["audio"], conversation.language)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return Response(
                 {"detail": f"Speech transcription failed: {exc}"},
@@ -131,7 +142,9 @@ class TutorFinishView(APIView):
         return Response(
             {
                 "conversation_id": conversation.id,
+                "language": conversation.language,
                 "feedback": conversation.feedback,
+                "score": conversation.score,
                 "turns": [
                     {"role": turn.role, "content": turn.content}
                     for turn in conversation.turns.order_by("created_at", "id")

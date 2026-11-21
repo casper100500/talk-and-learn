@@ -52,7 +52,7 @@ services:
   speech:
     build: ./speech
     environment:
-      WHISPER_MODEL: tiny.en
+      WHISPER_MODEL: base
       WHISPER_DEVICE: cpu
       WHISPER_COMPUTE_TYPE: int8
     volumes:
