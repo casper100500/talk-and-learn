@@ -40,7 +40,7 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: openingMessage }]);
   const [conversationId, setConversationId] = useState<number>();
   const [turnCount, setTurnCount] = useState(0);
-  const [maxTurns, setMaxTurns] = useState(10);
+  const [maxTurns, setMaxTurns] = useState(5);
   const [processing, setProcessing] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [speaking, setSpeaking] = useState(true);
@@ -81,16 +81,13 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
       form.append('lesson_id', String(lesson.id));
       if (conversationId) form.append('conversation_id', String(conversationId));
       const result = await apiForm<VoiceReply>('/tutor/voice/', form, token);
-      const updated: ChatMessage[] = [
-        ...messages,
-        { role: 'user', content: result.transcript },
-        { role: 'assistant', content: result.reply },
-      ];
+      const updated: ChatMessage[] = [...messages, { role: 'user', content: result.transcript }];
+      if (result.reply) updated.push({ role: 'assistant', content: result.reply });
       setConversationId(result.conversation_id);
       setTurnCount(result.turn_count);
       setMaxTurns(result.max_turns);
       setMessages(updated);
-      speak(result.reply, setSpeaking);
+      if (result.reply) speak(result.reply, setSpeaking);
       if (result.completed && result.feedback) setReview({ feedback: result.feedback, messages: updated });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to process the recording.');
