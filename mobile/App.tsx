@@ -1,7 +1,8 @@
 import { StatusBar } from 'expo-status-bar';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, SafeAreaView } from 'react-native';
+import { ActivityIndicator } from 'react-native';
+import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { api } from './src/api';
 import { AuthScreen } from './src/AuthScreen';
@@ -63,9 +64,11 @@ export default function App() {
   }
 
   return (
-    <SafeAreaView style={styles.app}>
-      <StatusBar style="dark" />
-      {content}
-    </SafeAreaView>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.app}>
+        <StatusBar style="dark" />
+        {content}
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }

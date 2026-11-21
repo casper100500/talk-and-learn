@@ -31,6 +31,7 @@ services:
       POSTGRES_PORT: "5432"
       OLLAMA_URL: http://host.docker.internal:11434
       OLLAMA_MODEL: qwen3-vl:4b-instruct-q4_K_M
+      SPEECH_URL: http://speech:9000
     ports:
       - "8000:8000"
     volumes:
@@ -38,10 +39,26 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      speech:
+        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  speech:
+    build: ./speech
+    environment:
+      WHISPER_MODEL: tiny.en
+      WHISPER_DEVICE: cpu
+      WHISPER_COMPUTE_TYPE: int8
+    volumes:
+      - whisper_models:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health', timeout=2)"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -96,4 +113,5 @@ services:
 volumes:
   postgres_data:
   mobile_node_modules:
+  whisper_models:
 

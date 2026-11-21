@@ -9,6 +9,8 @@ a local Ollama tutor, and a thin Expo/React Native Android client.
 - A seeded English lesson with deterministic answer checking
 - Progress attempts stored in the database
 - Persistent tutor conversations
+- Microphone recording in Expo Go with local Whisper transcription
+- Ten-turn spoken practice with audible replies, progress, transcript, and corrections
 - Ollama-backed replies with a safe fallback when Ollama is offline
 - Django Admin for managing lessons, exercises, attempts, and conversations
 - Expo Android client with authentication, lesson, and tutor screens
@@ -30,10 +32,14 @@ Node.js, PostgreSQL, and Android build dependencies run in containers.
 docker compose up --build
 ```
 
-This starts PostgreSQL, the Django API at `http://127.0.0.1:8000/api/`, Django
+This starts PostgreSQL, local Whisper speech recognition, the Django API at `http://127.0.0.1:8000/api/`, Django
 Admin at `http://127.0.0.1:8000/admin/`, and the Expo development server on port
 `8081`. The backend connects to Ollama on Windows through
 `host.docker.internal`.
+
+The first recorded message downloads the configured `tiny.en` Whisper model
+into the persistent `whisper_models` Docker volume. That first transcription is
+slower; later turns reuse the local model.
 
 Create an administrator inside the backend container when needed:
 
@@ -72,8 +78,9 @@ $env:EXPO_PUBLIC_API_URL = "http://192.168.1.100:8000/api"
 docker compose --profile tools run --rm --build android-build
 ```
 
-The phone and computer must be on the same network. This MVP does not yet need
-the LiveKit native module; a development build will be introduced with voice.
+The phone and computer must be on the same network. This MVP records one phrase
+at a time in Expo Go. A later LiveKit development build can replace it with
+lower-latency streaming audio and an animated avatar.
 
 The current APK is suitable for local testing. A Play Store release will need a
 private release signing key and an Android App Bundle (`.aab`).
