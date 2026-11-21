@@ -51,16 +51,18 @@ export default function App() {
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.app}>
-        <StatusBar style="dark" />
-        {error ? (
-          <View style={styles.centered}><Text style={styles.error}>{error}</Text></View>
-        ) : token && lesson ? (
-          <TutorScreen lesson={lesson} token={token} />
-        ) : (
-          <ActivityIndicator style={styles.centered} />
-        )}
-      </SafeAreaView>
+      {token && lesson && !error ? (
+        <TutorScreen lesson={lesson} token={token} />
+      ) : (
+        <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.app}>
+          <StatusBar style="dark" />
+          {error ? (
+            <View style={styles.centered}><Text style={styles.error}>{error}</Text></View>
+          ) : (
+            <ActivityIndicator style={styles.centered} />
+          )}
+        </SafeAreaView>
+      )}
     </SafeAreaProvider>
   );
 }

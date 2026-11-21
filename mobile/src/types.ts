@@ -23,3 +23,8 @@ export type VoiceReply = {
 };
 export type Screen = 'home' | 'lesson' | 'tutor';
 
+export type FinishedConversation = {
+  conversation_id: number;
+  feedback: ConversationFeedback;
+  turns: ChatMessage[];
+};

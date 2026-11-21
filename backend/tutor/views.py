@@ -9,7 +9,7 @@ from learning.models import Lesson
 
 from .models import Conversation, ConversationTurn, ModelRun
 from .serializers import TutorMessageSerializer, TutorVoiceSerializer
-from .services import OllamaTutor, WhisperTranscriber
+from .services import OPENING_MESSAGE, OllamaTutor, WhisperTranscriber
 
 
 MAX_LEARNER_TURNS = 10
@@ -21,7 +21,20 @@ def get_or_create_conversation(user, data):
     lesson = None
     if lesson_id := data.get("lesson_id"):
         lesson = get_object_or_404(Lesson, id=lesson_id, is_published=True)
-    return Conversation.objects.create(user=user, lesson=lesson)
+    conversation = Conversation.objects.create(user=user, lesson=lesson)
+    ConversationTurn.objects.create(
+        conversation=conversation,
+        role=ConversationTurn.Role.ASSISTANT,
+        content=OPENING_MESSAGE,
+    )
+    return conversation
+
+
+def complete_conversation(conversation, tutor):
+    if not conversation.completed_at:
+        conversation.feedback = tutor.feedback(conversation)
+        conversation.completed_at = timezone.now()
+        conversation.save(update_fields=("feedback", "completed_at", "updated_at"))
 
 
 def add_tutor_turn(conversation, message, tutor):
@@ -46,10 +59,8 @@ def add_tutor_turn(conversation, message, tutor):
     )
     turn_count = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
     completed = turn_count >= MAX_LEARNER_TURNS
-    if completed and not conversation.completed_at:
-        conversation.feedback = tutor.feedback(conversation)
-        conversation.completed_at = timezone.now()
-        conversation.save(update_fields=("feedback", "completed_at", "updated_at"))
+    if completed:
+        complete_conversation(conversation, tutor)
     return {
         "conversation_id": conversation.id,
         "reply": reply.content,
@@ -97,3 +108,23 @@ class TutorVoiceView(APIView):
         result["transcript"] = transcript
         return Response(result, status=status.HTTP_201_CREATED)
 
+
+
+class TutorFinishView(APIView):
+    """End a call early and return the review the learner sees after hanging up."""
+
+    tutor = OllamaTutor()
+
+    def post(self, request, conversation_id):
+        conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
+        complete_conversation(conversation, self.tutor)
+        return Response(
+            {
+                "conversation_id": conversation.id,
+                "feedback": conversation.feedback,
+                "turns": [
+                    {"role": turn.role, "content": turn.content}
+                    for turn in conversation.turns.order_by("created_at", "id")
+                ],
+            }
+        )

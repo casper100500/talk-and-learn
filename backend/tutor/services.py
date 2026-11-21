@@ -17,11 +17,16 @@ class TutorReply:
     error: str = ""
 
 
+OPENING_MESSAGE = "Hi there! I'm Mira. What topic would you like to talk about today?"
+
+
 class OllamaTutor:
     system_prompt = (
-        "You are a friendly English tutor. Keep replies short and conversational. "
-        "Correct important mistakes gently, explain one point at a time, and finish "
-        "with a natural question that encourages the learner to answer in English."
+        "You are Mira, a friendly English tutor on a voice call. The learner chooses "
+        "the topic, so follow their lead. Your words are spoken aloud: reply in one to "
+        "three short sentences of plain spoken English with no markdown, lists, or emoji. "
+        "Correct an important mistake gently when it helps, one point at a time, and "
+        "finish with a natural question that keeps the learner talking in English."
     )
 
     def reply(self, conversation: Conversation) -> TutorReply:
