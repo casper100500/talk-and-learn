@@ -53,7 +53,9 @@ services:
   speech:
     build: ./speech
     environment:
-      WHISPER_MODEL: base
+      WHISPER_MODEL: base       # English
+      WHISPER_MODEL_FR: medium  # much better on accented French/German, ~8 s per answer
+      WHISPER_MODEL_DE: medium
       WHISPER_DEVICE: cpu
       WHISPER_COMPUTE_TYPE: int8
     volumes:
