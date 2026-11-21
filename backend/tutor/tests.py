@@ -7,7 +7,8 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 from .models import Conversation, ConversationTurn, ModelRun
-from .views import TutorVoiceView
+from .services import OPENING_MESSAGE
+from .views import TutorFinishView, TutorVoiceView
 
 
 class TutorTests(APITestCase):
@@ -26,7 +27,10 @@ class TutorTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["provider"], "fallback")
         self.assertEqual(Conversation.objects.count(), 1)
-        self.assertEqual(ConversationTurn.objects.count(), 2)
+        self.assertEqual(ConversationTurn.objects.count(), 3)
+        first_turn = ConversationTurn.objects.order_by("created_at", "id").first()
+        self.assertEqual(first_turn.role, "assistant")
+        self.assertEqual(first_turn.content, OPENING_MESSAGE)
         self.assertEqual(ModelRun.objects.count(), 1)
 
     @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="I visited my friend yesterday.")
@@ -42,3 +46,23 @@ class TutorTests(APITestCase):
         self.assertFalse(response.data["completed"])
         self.assertEqual(ConversationTurn.objects.filter(role="user").count(), 1)
 
+
+    @patch.object(TutorFinishView.tutor, "feedback", return_value={"summary": "Nice chat.", "corrections": []})
+    @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="I want to talk about music.")
+    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
+    def test_finish_ends_call_early_with_review(self, _post, _transcribe, _feedback):
+        audio = SimpleUploadedFile("answer.m4a", b"fake audio", content_type="audio/mp4")
+        conversation_id = self.client.post(
+            "/api/tutor/voice/", {"audio": audio}, format="multipart"
+        ).data["conversation_id"]
+
+        response = self.client.post(f"/api/tutor/conversations/{conversation_id}/finish/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["feedback"]["summary"], "Nice chat.")
+        self.assertEqual(
+            [turn["role"] for turn in response.data["turns"]],
+            ["assistant", "user", "assistant"],
+        )
+        self.assertEqual(response.data["turns"][0]["content"], OPENING_MESSAGE)
+        self.assertIsNotNone(Conversation.objects.get(id=conversation_id).completed_at)

@@ -1,43 +1,61 @@
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { apiForm } from './api';
+import { api, apiForm } from './api';
+import { CallScene } from './CallScene';
+import { BoltIcon, CloseIcon, MicIcon, StopIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
-import { colors, styles } from './theme';
-import { ChatMessage, ConversationFeedback, Lesson, VoiceReply } from './types';
+import { styles } from './theme';
+import { ChatMessage, ConversationFeedback, FinishedConversation, Lesson, VoiceReply } from './types';
 
-const openingMessage = 'Hi, I am Mira. Tell me one thing you did yesterday.';
+// Keep in sync with OPENING_MESSAGE in backend/tutor/services.py.
+const openingMessage = "Hi there! I'm Mira. What topic would you like to talk about today?";
+
+type Review = { feedback: ConversationFeedback; messages: ChatMessage[] };
 
 export function TutorScreen({ lesson, token }: { lesson: Lesson; token: string }) {
+  const [callNumber, setCallNumber] = useState(0);
+  return <VoiceCall key={callNumber} lesson={lesson} token={token} onRestart={() => setCallNumber((n) => n + 1)} />;
+}
+
+function speak(text: string, setSpeaking: (value: boolean) => void) {
+  Speech.speak(text, {
+    language: 'en-US', rate: 0.92,
+    onStart: () => setSpeaking(true),
+    onDone: () => setSpeaking(false),
+    onStopped: () => setSpeaking(false),
+    onError: () => setSpeaking(false),
+  });
+}
+
+function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string; onRestart: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 200);
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: openingMessage }]);
   const [conversationId, setConversationId] = useState<number>();
   const [turnCount, setTurnCount] = useState(0);
   const [maxTurns, setMaxTurns] = useState(10);
-  const [provider, setProvider] = useState('ready');
   const [processing, setProcessing] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [speaking, setSpeaking] = useState(true);
-  const [feedback, setFeedback] = useState<ConversationFeedback>();
+  const [review, setReview] = useState<Review>();
   const [error, setError] = useState('');
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true }).catch(() => undefined);
-    Speech.speak(openingMessage, {
-      language: 'en-US', rate: 0.92,
-      onStart: () => setSpeaking(true),
-      onDone: () => setSpeaking(false),
-      onStopped: () => setSpeaking(false),
-      onError: () => setSpeaking(false),
-    });
+    speak(openingMessage, setSpeaking);
     return () => { Speech.stop(); };
   }, []);
 
   async function startRecording() {
-    if (processing || feedback) return;
+    if (processing || review) return;
     setError('');
     const permission = await AudioModule.requestRecordingPermissionsAsync();
     if (!permission.granted) {
@@ -58,46 +76,168 @@ export function TutorScreen({ lesson, token }: { lesson: Lesson; token: string }
       return;
     }
     setProcessing(true);
-    setProvider('transcribing');
     try {
       const form = new FormData();
       form.append('audio', new File(uri));
       form.append('lesson_id', String(lesson.id));
       if (conversationId) form.append('conversation_id', String(conversationId));
       const result = await apiForm<VoiceReply>('/tutor/voice/', form, token);
+      const updated: ChatMessage[] = [
+        ...messages,
+        { role: 'user', content: result.transcript },
+        { role: 'assistant', content: result.reply },
+      ];
       setConversationId(result.conversation_id);
       setTurnCount(result.turn_count);
       setMaxTurns(result.max_turns);
-      setProvider(result.provider);
-      setMessages((current) => [
-        ...current,
-        { role: 'user', content: result.transcript },
-        { role: 'assistant', content: result.reply },
-      ]);
-      Speech.speak(result.reply, {
-        language: 'en-US', rate: 0.92,
-        onStart: () => setSpeaking(true),
-        onDone: () => setSpeaking(false),
-        onStopped: () => setSpeaking(false),
-        onError: () => setSpeaking(false),
-      });
-      if (result.completed && result.feedback) setFeedback(result.feedback);
+      setMessages(updated);
+      speak(result.reply, setSpeaking);
+      if (result.completed && result.feedback) setReview({ feedback: result.feedback, messages: updated });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to process the recording.');
-      setProvider('try again');
     } finally {
       setProcessing(false);
     }
   }
 
-  const progress = Math.min(turnCount / maxTurns, 1);
-  const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
-  const avatarState: MiraState = recorderState.isRecording ? 'listening' : processing ? 'thinking' : speaking ? 'speaking' : 'idle';
-  const latestMessage = messages[messages.length - 1];
+  async function endCall() {
+    if (recorderState.isRecording) await recorder.stop();
+    await Speech.stop();
+    setSpeaking(false);
+    if (!conversationId) {
+      onRestart();
+      return;
+    }
+    setFinishing(true);
+    try {
+      const result = await api<FinishedConversation>(`/tutor/conversations/${conversationId}/finish/`, { method: 'POST' }, token);
+      setReview({ feedback: result.feedback, messages: result.turns });
+    } catch {
+      setReview({ feedback: { summary: 'Call ended. The review could not be generated.', corrections: [] }, messages });
+    } finally {
+      setFinishing(false);
+    }
+  }
 
-  if (feedback) {
+  function confirmEndCall() {
+    if (!conversationId) {
+      endCall();
+      return;
+    }
+    Alert.alert('End the call?', 'Mira will prepare a review of your conversation.', [
+      { text: 'Keep talking', style: 'cancel' },
+      { text: 'End call', style: 'destructive', onPress: endCall },
+    ]);
+  }
+
+  if (review) return <ReviewScreen review={review} onRestart={onRestart} />;
+
+  const isRecording = recorderState.isRecording;
+  const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
+  const avatarState: MiraState = isRecording ? 'listening' : processing || finishing ? 'thinking' : speaking ? 'speaking' : 'idle';
+  const avatarSize = Math.min(width * 0.92, (height - 260) * 0.78, 420);
+
+  return (
+    <View style={styles.callPage}>
+      <StatusBar style="light" />
+      <CallScene />
+      <View style={[styles.callTopBar, { paddingTop: insets.top + 10 }]}>
+        <Pressable accessibilityLabel="End call" onPress={confirmEndCall} disabled={finishing} style={styles.callCloseButton}>
+          <CloseIcon />
+        </Pressable>
+        <View style={styles.callScorePill}>
+          <BoltIcon />
+          <Text style={styles.callScoreText}>{turnCount} / {maxTurns}</Text>
+        </View>
+      </View>
+
+      <View style={styles.callStage}>
+        <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
+        <MiraAvatar state={avatarState} size={avatarSize} />
+      </View>
+
+      <View style={[styles.callPanel, { paddingBottom: insets.bottom + 18 }]}>
+        {error ? <Text style={styles.callError}>{error}</Text> : null}
+        {isRecording ? (
+          <Pressable accessibilityLabel="Stop recording" onPress={stopAndSend} style={[styles.callButtonRing, styles.callButtonRingRecording]}>
+            <View style={[styles.callButton, styles.callButtonRecording]}>
+              <StopIcon />
+              <Text style={styles.callButtonText}>RECORDING… TAP TO STOP</Text>
+            </View>
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityLabel="Start recording"
+            disabled={processing || speaking || finishing}
+            onPress={startRecording}
+            style={[styles.callButtonRing, (processing || speaking || finishing) && styles.buttonMuted]}
+          >
+            <View style={styles.callButton}>
+              {processing || finishing ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
+              <Text style={styles.callButtonText}>{finishing ? 'PREPARING REVIEW' : processing ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
+            </View>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Wordless cue above Mira: sound waves while she talks, dots while she thinks, a timer while listening. */
+function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: number; finishing: boolean }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 380, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 380, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  if (state === 'idle') {
+    return <View style={styles.callCue}><Text style={styles.callCueText}>Your turn</Text></View>;
+  }
+  if (state === 'listening') {
+    return <View style={[styles.callCue, styles.callCueListening]}><View style={styles.recDot} /><Text style={styles.callCueText}>Listening · {seconds}s</Text></View>;
+  }
+  if (state === 'thinking') {
     return (
-      <ScrollView contentContainerStyle={styles.voiceReportPage}>
+      <View style={styles.callCue}>
+        {[0, 1, 2].map((dot) => (
+          <Animated.View key={dot} style={[styles.cueDot, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: dot === 1 ? [1, 0.3] : [0.3, 1] }) }]} />
+        ))}
+        {finishing && <Text style={styles.callCueText}>  Preparing review</Text>}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.callCue}>
+      {[0.5, 1, 0.7, 1, 0.5].map((base, bar) => (
+        <Animated.View
+          key={bar}
+          style={[styles.cueBar, { transform: [{ scaleY: pulse.interpolate({ inputRange: [0, 1], outputRange: bar % 2 ? [base, 0.35] : [0.35, base] }) }] }]}
+        />
+      ))}
+    </View>
+  );
+}
+
+function ReviewScreen({ review, onRestart }: { review: Review; onRestart: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { feedback, messages } = review;
+  return (
+    <View style={[styles.app, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
+      <View style={styles.reviewHeader}>
+        <Pressable accessibilityLabel="Back to a new call" onPress={onRestart} style={styles.reviewBack}>
+          <Text style={styles.reviewBackText}>‹  New call</Text>
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
         <Text style={styles.eyebrow}>CONVERSATION COMPLETE</Text>
         <Text style={styles.title}>Review your conversation</Text>
         <Text style={styles.reportLabel}>KEY TAKEAWAY</Text>
@@ -114,43 +254,16 @@ export function TutorScreen({ lesson, token }: { lesson: Lesson; token: string }
           </View>
         ))}
         <Text style={styles.sectionTitle}>Full conversation</Text>
-        {messages.slice(1).map((message, index) => (
+        {messages.map((message, index) => (
           <View key={index} style={styles.transcriptRow}>
             <Text style={styles.transcriptRole}>{message.role === 'user' ? 'YOU' : 'MIRA'}</Text>
             <Text style={styles.cardText}>{message.content}</Text>
           </View>
         ))}
-      </ScrollView>
-    );
-  }
-
-  return (
-    <View style={styles.voiceCallPage}>
-      <View style={styles.voiceHeader}>
-        <View style={styles.voiceProgressTrack}><View style={[styles.voiceProgressFill, { width: `${progress * 100}%` }]} /></View>
-        <Text style={styles.voiceProgressLabel}>{turnCount}/{maxTurns}</Text>
-      </View>
-      <View style={styles.tutorStage}>
-        <View style={styles.callBubble}>
-          <Text style={styles.callBubbleText}>{latestMessage.content}</Text>
-        </View>
-        <MiraAvatar state={avatarState} />
-        <View style={styles.callStatusPill}>
-          <Text style={styles.callStatusText}>{recorderState.isRecording ? `LISTENING · ${seconds}s` : processing ? provider.toUpperCase() : speaking ? 'MIRA IS SPEAKING' : 'YOUR TURN'}</Text>
-        </View>
-      </View>
-      {error ? <Text style={[styles.error, styles.voiceError]}>{error}</Text> : null}
-      <View style={styles.voiceControls}>
-        <Pressable
-          accessibilityLabel={recorderState.isRecording ? 'Stop recording' : 'Start recording'}
-          disabled={processing || speaking}
-          onPress={recorderState.isRecording ? stopAndSend : startRecording}
-          style={[styles.speakButton, recorderState.isRecording && styles.speakButtonRecording, (processing || speaking) && styles.buttonMuted]}
-        >
-          {processing ? <ActivityIndicator color="#FFF" /> : <Text style={styles.speakButtonText}>{recorderState.isRecording ? '■  TAP TO STOP' : speaking ? '♫  MIRA IS SPEAKING' : '●  TAP TO SPEAK'}</Text>}
+        <Pressable onPress={onRestart} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
+          <Text style={styles.buttonText}>Start a new conversation</Text>
         </Pressable>
-        <Text style={styles.voiceHint}>{recorderState.isRecording ? 'Finish your sentence, then stop' : processing ? 'Turning your speech into a reply…' : speaking ? 'Listen to Mira' : 'Answer in English when you are ready'}</Text>
-      </View>
+      </ScrollView>
     </View>
   );
 }
