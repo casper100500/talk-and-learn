@@ -1,0 +1,101 @@
+# Talk and Learn
+
+A backend-focused language-learning project with a Django REST API, PostgreSQL,
+a local Ollama tutor, and a thin Expo/React Native Android client.
+
+## Current MVP
+
+- Email registration, login, and token authentication
+- A seeded English lesson with deterministic answer checking
+- Progress attempts stored in the database
+- Persistent tutor conversations
+- Ollama-backed replies with a safe fallback when Ollama is offline
+- Django Admin for managing lessons, exercises, attempts, and conversations
+- Expo Android client with authentication, lesson, and tutor screens
+
+## Project layout
+
+```text
+backend/   Django, REST API, database models, and Ollama integration
+mobile/    Expo React Native Android/iOS client
+compose.yaml
+```
+
+## Run the complete development stack
+
+The normal workflow only requires Docker Desktop and Ollama on the host. Python,
+Node.js, PostgreSQL, and Android build dependencies run in containers.
+
+```powershell
+docker compose up --build
+```
+
+This starts PostgreSQL, the Django API at `http://127.0.0.1:8000/api/`, Django
+Admin at `http://127.0.0.1:8000/admin/`, and the Expo development server on port
+`8081`. The backend connects to Ollama on Windows through
+`host.docker.internal`.
+
+Create an administrator inside the backend container when needed:
+
+```powershell
+docker compose exec backend python manage.py createsuperuser
+```
+
+## Local Ollama tutor
+
+Install Ollama, then download the configured model:
+
+```powershell
+ollama pull qwen3-vl:4b-instruct-q4_K_M
+```
+
+Set `OLLAMA_MODEL` to use another installed model. If Ollama is unavailable,
+the tutor endpoint returns a clearly marked fallback reply so the rest of the
+application remains testable.
+
+## Build and install the Android app
+
+```powershell
+docker compose --profile tools run --rm --build android-build
+adb install -r artifacts\android\talk-and-learn-release.apk
+```
+
+The APK is created entirely in Docker at
+`artifacts/android/talk-and-learn-release.apk`. The configured Android emulator
+is `TalkAndLearn_API_36`; it reaches the host backend at
+`http://10.0.2.2:8000/api`.
+
+For a physical phone, build with the computer's LAN address:
+
+```powershell
+$env:EXPO_PUBLIC_API_URL = "http://192.168.1.100:8000/api"
+docker compose --profile tools run --rm --build android-build
+```
+
+The phone and computer must be on the same network. This MVP does not yet need
+the LiveKit native module; a development build will be introduced with voice.
+
+The current APK is suitable for local testing. A Play Store release will need a
+private release signing key and an Android App Bundle (`.aab`).
+
+## API endpoints
+
+```text
+GET  /api/health/
+POST /api/auth/register/
+POST /api/auth/login/
+POST /api/auth/logout/
+GET  /api/auth/me/
+GET  /api/lessons/
+GET  /api/lessons/{id}/
+POST /api/lessons/{id}/answer/
+POST /api/tutor/messages/
+```
+
+## Tests
+
+```powershell
+docker compose --profile tools run --rm backend-test
+docker compose --profile tools run --rm mobile-check
+```
+

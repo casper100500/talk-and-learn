@@ -1,0 +1,34 @@
+FROM node:22-bookworm-slim
+
+ARG ANDROID_COMMAND_LINE_TOOLS=15859902
+ARG ANDROID_COMMAND_LINE_TOOLS_SHA256=4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+
+ENV ANDROID_HOME=/opt/android-sdk \
+    ANDROID_SDK_ROOT=/opt/android-sdk \
+    JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+    PATH=/opt/android-sdk/platform-tools:/opt/android-sdk/cmdline-tools/latest/bin:/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH \
+    CI=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates git openjdk-17-jdk-headless unzip wget \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /opt/android-sdk/cmdline-tools /tmp/android-tools \
+    && wget -q "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_COMMAND_LINE_TOOLS}_latest.zip" -O /tmp/android-tools/tools.zip \
+    && echo "${ANDROID_COMMAND_LINE_TOOLS_SHA256}  /tmp/android-tools/tools.zip" | sha256sum -c - \
+    && unzip -q /tmp/android-tools/tools.zip -d /tmp/android-tools/extracted \
+    && mv /tmp/android-tools/extracted/cmdline-tools /opt/android-sdk/cmdline-tools/latest \
+    && yes | sdkmanager --licenses >/dev/null \
+    && sdkmanager --channel=3 "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" \
+    && rm -rf /tmp/android-tools
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+
+RUN npx expo prebuild --platform android --no-install
+
+CMD ["sh", "-c", "cd android && ./gradlew assembleRelease && mkdir -p /output && cp app/build/outputs/apk/release/app-release.apk /output/talk-and-learn-release.apk"]
+
