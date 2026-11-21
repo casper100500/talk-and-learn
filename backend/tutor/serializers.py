@@ -6,3 +6,9 @@ class TutorMessageSerializer(serializers.Serializer):
     conversation_id = serializers.IntegerField(required=False)
     lesson_id = serializers.IntegerField(required=False)
 
+
+class TutorVoiceSerializer(serializers.Serializer):
+    audio = serializers.FileField()
+    conversation_id = serializers.IntegerField(required=False)
+    lesson_id = serializers.IntegerField(required=False)
+

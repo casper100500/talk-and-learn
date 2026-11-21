@@ -9,6 +9,8 @@ class Conversation(models.Model):
     lesson = models.ForeignKey(Lesson, null=True, blank=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    feedback = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ("-updated_at",)

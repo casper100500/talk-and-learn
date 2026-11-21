@@ -21,3 +21,14 @@ export async function api<T>(path: string, options: RequestInit = {}, token?: st
   return data as T;
 }
 
+export async function apiForm<T>(path: string, body: FormData, token: string): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${token}` },
+    body,
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(readError(data));
+  return data as T;
+}
+

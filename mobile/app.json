@@ -11,6 +11,12 @@
       "bundleIdentifier": "com.talkandlearn.app"
     },
     "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Talk and Learn to record your English practice."
+        }
+      ],
       "expo-secure-store",
       [
         "expo-build-properties",

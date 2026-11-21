@@ -67,3 +67,59 @@ class OllamaTutor:
                 error=str(exc),
             )
 
+    def feedback(self, conversation: Conversation) -> dict:
+        import json
+
+        learner_lines = [
+            turn.content
+            for turn in conversation.turns.filter(role="user").order_by("created_at")
+        ]
+        prompt = (
+            "Review this English learner conversation. Return only valid JSON with keys "
+            '"summary" (one encouraging sentence) and "corrections" (an array of at most '
+            'five objects with "original", "better", and "explanation"). Do not use markdown.\n\n'
+            + "\n".join(f"Learner: {line}" for line in learner_lines)
+        )
+        try:
+            response = httpx.post(
+                f"{settings.OLLAMA_URL}/api/chat",
+                json={
+                    "model": settings.OLLAMA_MODEL,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "format": "json",
+                    "stream": False,
+                },
+                timeout=90,
+            )
+            response.raise_for_status()
+            data = json.loads(response.json()["message"]["content"])
+            return {
+                "summary": str(data.get("summary", "Good work completing the conversation.")),
+                "corrections": list(data.get("corrections", []))[:5],
+            }
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            return {
+                "summary": "Conversation completed. Start Ollama to generate detailed corrections.",
+                "corrections": [],
+            }
+
+
+class WhisperTranscriber:
+    def transcribe(self, uploaded_file) -> str:
+        response = httpx.post(
+            f"{settings.SPEECH_URL}/transcribe",
+            files={
+                "audio": (
+                    uploaded_file.name,
+                    uploaded_file.read(),
+                    uploaded_file.content_type or "audio/mp4",
+                )
+            },
+            timeout=120,
+        )
+        response.raise_for_status()
+        text = response.json().get("text", "").strip()
+        if not text:
+            raise ValueError("No speech was detected.")
+        return text
+
