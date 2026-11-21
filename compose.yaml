@@ -11,7 +11,8 @@ services:
       timeout: 5s
       retries: 10
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # Kept inside the project (git-ignored) so `docker system prune` / volume cleanup cannot delete it.
+      - ./data/postgres:/var/lib/postgresql/data
 
   backend:
     build: ./backend
@@ -115,7 +116,6 @@ services:
       - ./artifacts/android:/output
 
 volumes:
-  postgres_data:
   mobile_node_modules:
   whisper_models:
 

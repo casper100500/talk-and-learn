@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Local database files (PostgreSQL data lives in ./data/postgres)
+data/
+
 # Python
 .venv/
 venv/
