@@ -3,11 +3,10 @@ import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, apiForm } from './api';
-import { CallScene } from './CallScene';
 import { BoltIcon, CloseIcon, MicIcon, StopIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { styles } from './theme';
@@ -35,7 +34,7 @@ function speak(text: string, setSpeaking: (value: boolean) => void) {
 
 function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string; onRestart: () => void }) {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const [stage, setStage] = useState({ width: 0, height: 0 });
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 200);
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: openingMessage }]);
@@ -135,12 +134,10 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
   const avatarState: MiraState = isRecording ? 'listening' : processing || finishing ? 'thinking' : speaking ? 'speaking' : 'idle';
-  const avatarSize = Math.min(width * 0.92, (height - 260) * 0.78, 420);
 
   return (
     <View style={styles.callPage}>
       <StatusBar style="light" />
-      <CallScene />
       <View style={[styles.callTopBar, { paddingTop: insets.top + 10 }]}>
         <Pressable accessibilityLabel="End call" onPress={confirmEndCall} disabled={finishing} style={styles.callCloseButton}>
           <CloseIcon />
@@ -151,9 +148,14 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
         </View>
       </View>
 
-      <View style={styles.callStage}>
-        <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
-        <MiraAvatar state={avatarState} size={avatarSize} />
+      <View
+        style={styles.callStage}
+        onLayout={(event) => setStage({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
+      >
+        {stage.height > 0 && <MiraAvatar state={avatarState} width={stage.width} height={stage.height} />}
+        <View style={[styles.callCueSlot, { top: insets.top + 74 }]}>
+          <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
+        </View>
       </View>
 
       <View style={[styles.callPanel, { paddingBottom: insets.bottom + 18 }]}>
