@@ -37,7 +37,7 @@ Admin at `http://127.0.0.1:8000/admin/`, and the Expo development server on port
 `8081`. The backend connects to Ollama on Windows through
 `host.docker.internal`.
 
-The first recorded message downloads the configured `tiny.en` Whisper model
+The first recorded message downloads the configured multilingual `base` Whisper model (English, French and German)
 into the persistent `whisper_models` Docker volume. That first transcription is
 slower; later turns reuse the local model.
 

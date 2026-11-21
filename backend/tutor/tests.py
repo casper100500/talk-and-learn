@@ -4,9 +4,12 @@ import httpx
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.authtoken.models import Token
+from django.test import TestCase
 from rest_framework.test import APITestCase
 
 from .models import Conversation, ConversationTurn, ModelRun
+from .languages import LANGUAGES
+from .scoring import score_conversation
 from .services import FAREWELL_MESSAGE, OPENING_MESSAGE
 from .views import TutorFinishView, TutorVoiceView
 
@@ -87,7 +90,44 @@ class TutorTests(APITestCase):
         self.assertTrue(last["completed"])
         self.assertEqual(last["reply"], "")
         self.assertIn("summary", last["feedback"])
+        self.assertEqual(last["score"]["replies"], 5)
+        self.assertIsNone(last["score"]["accuracy"])  # Ollama offline, so no AI review
         # opening + 5 learner turns + 4 Mira replies; no reply after the goodbye
         self.assertEqual(ConversationTurn.objects.filter(conversation_id=conversation_id).count(), 10)
         closing_call = post.call_args_list[3]
         self.assertEqual(closing_call.kwargs["json"]["messages"][-1]["role"], "system")
+
+    @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="J'aime le football.")
+    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
+    def test_french_call_greets_and_transcribes_in_french(self, _post, transcribe):
+        audio = SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")
+        response = self.client.post("/api/tutor/voice/", {"audio": audio, "language": "fr"}, format="multipart")
+
+        self.assertEqual(response.status_code, 201)
+        conversation = Conversation.objects.get(id=response.data["conversation_id"])
+        self.assertEqual(conversation.language, "fr")
+        self.assertEqual(conversation.turns.order_by("created_at", "id").first().content, LANGUAGES["fr"].opening)
+        self.assertEqual(transcribe.call_args.args[1], "fr")
+
+    def test_unknown_language_is_rejected(self):
+        audio = SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")
+        response = self.client.post("/api/tutor/voice/", {"audio": audio, "language": "xx"}, format="multipart")
+        self.assertEqual(response.status_code, 400)
+
+
+class ScoringTests(TestCase):
+    def test_score_uses_corrections_length_and_variety(self):
+        lines = ["I goed to the park yesterday with my friends", "We played football and ate ice cream"]
+        score = score_conversation(lines, {"corrections": [{"original": "goed"}], "reviewed": True})
+
+        self.assertEqual(score["replies"], 2)
+        self.assertEqual(score["words"], 16)
+        self.assertEqual(score["accuracy"], 70)  # one of two replies corrected
+        self.assertEqual(score["fluency"], 67)  # 8 words per reply vs target 12
+        self.assertEqual(score["overall"], round(70 * 0.5 + score["fluency"] * 0.25 + score["vocabulary"] * 0.25))
+
+    def test_accuracy_is_unknown_without_ai_review(self):
+        score = score_conversation(["Bonjour, je m'appelle Anna."], {"corrections": [], "reviewed": False})
+        self.assertIsNone(score["accuracy"])
+        self.assertEqual(score["words"], 4)
+        self.assertEqual(score["overall"], round((score["fluency"] + score["vocabulary"]) / 2))

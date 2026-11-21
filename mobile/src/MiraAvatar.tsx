@@ -21,14 +21,15 @@ type Mouth = keyof typeof mouthFrames | 'open';
 const talkingShapes: Mouth[] = ['closed', 'small', 'half', 'open', 'half', 'small'];
 
 function useMouth(state: MiraState): Mouth {
-  const [mouth, setMouth] = useState<Mouth>('open');
+  const [mouth, setMouth] = useState<Mouth>('closed');
 
   useEffect(() => {
+    // Lips only move while Mira talks; otherwise she rests with a closed smile.
     if (state !== 'speaking') {
-      setMouth(state === 'listening' ? 'closed' : state === 'thinking' ? 'small' : 'open');
+      setMouth('closed');
       return;
     }
-    let previous: Mouth = 'open';
+    let previous: Mouth = 'closed';
     const timer = setInterval(() => {
       let next = previous;
       while (next === previous) next = talkingShapes[Math.floor(Math.random() * talkingShapes.length)] ?? 'half';

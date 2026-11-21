@@ -10,21 +10,50 @@ import { api, apiForm } from './api';
 import { BoltIcon, CloseIcon, MicIcon, StopIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { styles } from './theme';
-import { ChatMessage, ConversationFeedback, FinishedConversation, Lesson, VoiceReply } from './types';
+import { Flag } from './Flag';
+import { LANGUAGES, PracticeLanguage } from './languages';
+import { ScoreScreen } from './ScoreScreen';
+import { ChatMessage, ConversationFeedback, ConversationScore, FinishedConversation, Lesson, VoiceReply } from './types';
 
-// Keep in sync with OPENING_MESSAGE in backend/tutor/services.py.
-const openingMessage = "Hi there! I'm Mira. What topic would you like to talk about today?";
-
-type Review = { feedback: ConversationFeedback; messages: ChatMessage[] };
+type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
 
 export function TutorScreen({ lesson, token }: { lesson: Lesson; token: string }) {
-  const [callNumber, setCallNumber] = useState(0);
-  return <VoiceCall key={callNumber} lesson={lesson} token={token} onRestart={() => setCallNumber((n) => n + 1)} />;
+  const [language, setLanguage] = useState<PracticeLanguage>();
+  if (!language) return <LanguagePicker onPick={setLanguage} />;
+  return <VoiceCall lesson={lesson} token={token} language={language} onExit={() => setLanguage(undefined)} />;
 }
 
-function speak(text: string, setSpeaking: (value: boolean) => void) {
+function LanguagePicker({ onPick }: { onPick: (language: PracticeLanguage) => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.pickerPage, { paddingTop: insets.top + 28, paddingBottom: insets.bottom + 24 }]}>
+      <StatusBar style="light" />
+      <Text style={styles.pickerEyebrow}>CALL MIRA</Text>
+      <Text style={styles.pickerTitle}>Which language do you want to practise?</Text>
+      <View style={styles.pickerList}>
+        {LANGUAGES.map((language) => (
+          <Pressable
+            key={language.code}
+            accessibilityLabel={`Practise ${language.name}`}
+            onPress={() => onPick(language)}
+            style={({ pressed }) => [styles.languageCard, pressed && styles.languageCardPressed]}
+          >
+            <View style={styles.flagFrame}><Flag code={language.code} width={72} /></View>
+            <View style={styles.flex}>
+              <Text style={styles.languageName}>{language.name}</Text>
+              <Text style={styles.languageNative}>{language.nativeName}</Text>
+            </View>
+            <Text style={styles.languageChevron}>›</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function speak(text: string, locale: string, setSpeaking: (value: boolean) => void) {
   Speech.speak(text, {
-    language: 'en-US', rate: 0.92,
+    language: locale, rate: 0.92,
     onStart: () => setSpeaking(true),
     onDone: () => setSpeaking(false),
     onStopped: () => setSpeaking(false),
@@ -32,7 +61,8 @@ function speak(text: string, setSpeaking: (value: boolean) => void) {
   });
 }
 
-function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string; onRestart: () => void }) {
+function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token: string; language: PracticeLanguage; onExit: () => void }) {
+  const openingMessage = language.opening;
   const insets = useSafeAreaInsets();
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -49,9 +79,9 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true }).catch(() => undefined);
-    speak(openingMessage, setSpeaking);
+    speak(openingMessage, language.speechLocale, setSpeaking);
     return () => { Speech.stop(); };
-  }, []);
+  }, [openingMessage, language.speechLocale]);
 
   async function startRecording() {
     if (processing || review) return;
@@ -79,6 +109,7 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
       const form = new FormData();
       form.append('audio', new File(uri));
       form.append('lesson_id', String(lesson.id));
+      form.append('language', language.code);
       if (conversationId) form.append('conversation_id', String(conversationId));
       const result = await apiForm<VoiceReply>('/tutor/voice/', form, token);
       const updated: ChatMessage[] = [...messages, { role: 'user', content: result.transcript }];
@@ -87,8 +118,8 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
       setTurnCount(result.turn_count);
       setMaxTurns(result.max_turns);
       setMessages(updated);
-      if (result.reply) speak(result.reply, setSpeaking);
-      if (result.completed && result.feedback) setReview({ feedback: result.feedback, messages: updated });
+      if (result.reply) speak(result.reply, language.speechLocale, setSpeaking);
+      if (result.completed && result.feedback) setReview({ feedback: result.feedback, score: result.score, messages: updated });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to process the recording.');
     } finally {
@@ -101,15 +132,15 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
     await Speech.stop();
     setSpeaking(false);
     if (!conversationId) {
-      onRestart();
+      onExit();
       return;
     }
     setFinishing(true);
     try {
       const result = await api<FinishedConversation>(`/tutor/conversations/${conversationId}/finish/`, { method: 'POST' }, token);
-      setReview({ feedback: result.feedback, messages: result.turns });
+      setReview({ feedback: result.feedback, score: result.score, messages: result.turns });
     } catch {
-      setReview({ feedback: { summary: 'Call ended. The review could not be generated.', corrections: [] }, messages });
+      setReview({ feedback: { summary: 'Call ended. The review could not be generated.', corrections: [] }, score: null, messages });
     } finally {
       setFinishing(false);
     }
@@ -126,7 +157,7 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
     ]);
   }
 
-  if (review) return <ReviewScreen review={review} onRestart={onRestart} />;
+  if (review) return <ReviewScreen review={review} onExit={onExit} />;
 
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
@@ -140,6 +171,7 @@ function VoiceCall({ lesson, token, onRestart }: { lesson: Lesson; token: string
           <CloseIcon />
         </Pressable>
         <View style={styles.callScorePill}>
+          <View style={styles.pillFlag}><Flag code={language.code} width={24} /></View>
           <BoltIcon />
           <Text style={styles.callScoreText}>{turnCount} / {maxTurns}</Text>
         </View>
@@ -225,15 +257,17 @@ function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: num
   );
 }
 
-function ReviewScreen({ review, onRestart }: { review: Review; onRestart: () => void }) {
+function ReviewScreen({ review, onExit }: { review: Review; onExit: () => void }) {
   const insets = useSafeAreaInsets();
-  const { feedback, messages } = review;
+  const [showScore, setShowScore] = useState(false);
+  const { feedback, messages, score } = review;
+  if (showScore && score) return <ScoreScreen score={score} onBack={() => setShowScore(false)} onExit={onExit} />;
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
       <StatusBar style="dark" />
       <View style={styles.reviewHeader}>
-        <Pressable accessibilityLabel="Back to a new call" onPress={onRestart} style={styles.reviewBack}>
-          <Text style={styles.reviewBackText}>‹  New call</Text>
+        <Pressable accessibilityLabel="Back to language choice" onPress={onExit} style={styles.reviewBack}>
+          <Text style={styles.reviewBackText}>‹  Languages</Text>
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
@@ -259,9 +293,15 @@ function ReviewScreen({ review, onRestart }: { review: Review; onRestart: () => 
             <Text style={styles.cardText}>{message.content}</Text>
           </View>
         ))}
-        <Pressable onPress={onRestart} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
-          <Text style={styles.buttonText}>Start a new conversation</Text>
-        </Pressable>
+        {score ? (
+          <Pressable onPress={() => setShowScore(true)} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
+            <Text style={styles.buttonText}>Next: see my score  ›</Text>
+          </Pressable>
+        ) : (
+          <Pressable onPress={onExit} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
+            <Text style={styles.buttonText}>Start a new conversation</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </View>
   );

@@ -11,7 +11,8 @@ class ConversationTurnInline(admin.TabularInline):
 
 @admin.register(Conversation)
 class ConversationAdmin(admin.ModelAdmin):
-    list_display = ("user", "lesson", "created_at", "completed_at", "updated_at")
+    list_display = ("user", "language", "lesson", "created_at", "completed_at", "updated_at")
+    list_filter = ("language",)
     search_fields = ("user__email", "turns__content")
     inlines = (ConversationTurnInline,)
 

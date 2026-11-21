@@ -3,6 +3,8 @@ from django.db import models
 
 from learning.models import Lesson
 
+from .languages import DEFAULT_LANGUAGE, LANGUAGE_CHOICES
+
 
 class Conversation(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -10,7 +12,9 @@ class Conversation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
     feedback = models.JSONField(default=dict, blank=True)
+    score = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ("-updated_at",)
