@@ -65,14 +65,18 @@ services:
 
   mobile:
     build: ./mobile
+    # Metro serves a container-local mirror of ./mobile because the Windows bind mount
+    # delivers no file-change events (see mobile/scripts/metro-sync.js).
+    command: node scripts/metro-sync.js
     environment:
       EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://10.0.2.2:8000/api}
-      CHOKIDAR_USEPOLLING: "true"
+      METRO_WORKSPACE: /workspace
     ports:
       - "8081:8081"
     volumes:
       - ./mobile:/app
       - mobile_node_modules:/app/node_modules
+      - mobile_node_modules:/workspace/node_modules
     depends_on:
       backend:
         condition: service_healthy
