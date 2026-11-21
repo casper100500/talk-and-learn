@@ -37,6 +37,10 @@ Admin at `http://127.0.0.1:8000/admin/`, and the Expo development server on port
 `8081`. The backend connects to Ollama on Windows through
 `host.docker.internal`.
 
+PostgreSQL stores its data in `data/postgres/` inside the project folder (git-ignored),
+so Docker cleanup such as `docker system prune --volumes` does not delete conversations.
+Stop the stack before copying or backing up that folder.
+
 The first recorded message downloads the configured multilingual `base` Whisper model (English, French and German)
 into the persistent `whisper_models` Docker volume. That first transcription is
 slower; later turns reuse the local model.
