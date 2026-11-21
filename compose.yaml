@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: talk_and_learn
+      POSTGRES_USER: talk_and_learn
+      POSTGRES_PASSWORD: talk_and_learn
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talk_and_learn -d talk_and_learn"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build: ./backend
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py seed_demo &&
+             uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload"
+    environment:
+      DJANGO_SECRET_KEY: local-docker-development-key
+      DJANGO_DEBUG: "true"
+      DJANGO_ALLOWED_HOSTS: "*"
+      DB_ENGINE: postgresql
+      POSTGRES_DB: talk_and_learn
+      POSTGRES_USER: talk_and_learn
+      POSTGRES_PASSWORD: talk_and_learn
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: qwen3-vl:4b-instruct-q4_K_M
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mobile:
+    build: ./mobile
+    environment:
+      EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://10.0.2.2:8000/api}
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./mobile:/app
+      - mobile_node_modules:/app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  backend-test:
+    profiles: ["tools"]
+    build: ./backend
+    command: python manage.py test accounts learning tutor
+    environment:
+      DJANGO_SECRET_KEY: local-container-test-key
+      DB_ENGINE: postgresql
+      POSTGRES_DB: talk_and_learn
+      POSTGRES_USER: talk_and_learn
+      POSTGRES_PASSWORD: talk_and_learn
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  mobile-check:
+    profiles: ["tools"]
+    build: ./mobile
+    command: sh -c "npm run typecheck && npx expo-doctor"
+    environment:
+      CI: "1"
+
+  android-build:
+    profiles: ["tools"]
+    build:
+      context: ./mobile
+      dockerfile: Dockerfile.android
+    environment:
+      EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://10.0.2.2:8000/api}
+    volumes:
+      - ./artifacts/android:/output
+
+volumes:
+  postgres_data:
+  mobile_node_modules:
+

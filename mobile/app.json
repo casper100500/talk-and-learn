@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Talk and Learn",
+    "slug": "talk-and-learn",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.talkandlearn.app"
+    },
+    "ios": {
+      "bundleIdentifier": "com.talkandlearn.app"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 37,
+            "targetSdkVersion": 36,
+            "buildToolsVersion": "36.0.0",
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}

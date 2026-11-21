@@ -1,0 +1,24 @@
+from django.contrib import admin
+
+from .models import Conversation, ConversationTurn, ModelRun
+
+
+class ConversationTurnInline(admin.TabularInline):
+    model = ConversationTurn
+    extra = 0
+    readonly_fields = ("role", "content", "created_at")
+
+
+@admin.register(Conversation)
+class ConversationAdmin(admin.ModelAdmin):
+    list_display = ("user", "lesson", "created_at", "updated_at")
+    search_fields = ("user__email", "turns__content")
+    inlines = (ConversationTurnInline,)
+
+
+@admin.register(ModelRun)
+class ModelRunAdmin(admin.ModelAdmin):
+    list_display = ("provider", "model", "success", "latency_ms", "created_at")
+    list_filter = ("provider", "success", "model")
+    readonly_fields = ("conversation", "provider", "model", "latency_ms", "success", "error", "created_at")
+
