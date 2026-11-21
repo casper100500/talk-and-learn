@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, apiForm } from './api';
-import { BoltIcon, CloseIcon, MicIcon, StopIcon } from './Icons';
+import { BoltIcon, CloseIcon, HangUpIcon, MicIcon, StopIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { styles } from './theme';
 import { Flag } from './Flag';
@@ -146,14 +146,21 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
     }
   }
 
-  function confirmEndCall() {
+  async function leaveCall() {
+    if (recorderState.isRecording) await recorder.stop();
+    await Speech.stop();
+    onExit();
+  }
+
+  /** Top-left ✕: leave without a review (asks first once something was said). */
+  function confirmLeave() {
     if (!conversationId) {
-      endCall();
+      leaveCall();
       return;
     }
-    Alert.alert('End the call?', 'Mira will prepare a review of your conversation.', [
-      { text: 'Keep talking', style: 'cancel' },
-      { text: 'End call', style: 'destructive', onPress: endCall },
+    Alert.alert('Leave the call?', 'You will go back to the language choice without a review. Use the red button to end the call and see your review.', [
+      { text: 'Stay', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: leaveCall },
     ]);
   }
 
@@ -167,7 +174,7 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
     <View style={styles.callPage}>
       <StatusBar style="light" />
       <View style={[styles.callTopBar, { paddingTop: insets.top + 10 }]}>
-        <Pressable accessibilityLabel="End call" onPress={confirmEndCall} disabled={finishing} style={styles.callCloseButton}>
+        <Pressable accessibilityLabel="Leave call without review" onPress={confirmLeave} disabled={finishing} style={styles.callCloseButton}>
           <CloseIcon />
         </Pressable>
         <View style={styles.callScorePill}>
@@ -184,6 +191,16 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
         {stage.height > 0 && <MiraAvatar state={avatarState} width={stage.width} height={stage.height} />}
         <View style={[styles.callCueSlot, { top: insets.top + 74 }]}>
           <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
+        </View>
+        <View style={styles.hangUpSlot}>
+          <Pressable
+            accessibilityLabel="End call and see review"
+            onPress={endCall}
+            disabled={processing || finishing}
+            style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed, (processing || finishing) && styles.buttonMuted]}
+          >
+            <HangUpIcon />
+          </Pressable>
         </View>
       </View>
 
