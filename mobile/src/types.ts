@@ -30,6 +30,10 @@ export type VoiceReply = {
   provider: string;
   turn_count: number;
   max_turns: number;
+  /** Mira just asked whether to keep talking; the next answer decides. */
+  check_in: boolean;
+  /** How the LLM read the learner's answer to that question. */
+  decision: 'continue' | 'end' | null;
   completed: boolean;
   feedback: ConversationFeedback | null;
   score: ConversationScore | null;

@@ -10,13 +10,13 @@ from rest_framework.test import APITestCase
 from .models import Conversation, ConversationTurn, ModelRun
 from .languages import LANGUAGES
 from .scoring import score_conversation
-from .services import FAREWELL_MESSAGE, OPENING_MESSAGE
+from .services import CONTINUE_INSTRUCTION, FAREWELL_MESSAGE, OPENING_MESSAGE, EndDecision, OllamaTutor, says_goodbye
 from .views import TutorFinishView, TutorSpeechView, TutorVoiceView
 
 
 class TutorTests(APITestCase):
     def setUp(self):
-        user = get_user_model().objects.create_user("learner@example.com", "StrongPass123!")
+        self.user = user = get_user_model().objects.create_user("learner@example.com", "StrongPass123!")
         token = Token.objects.create(user=user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
 
@@ -70,12 +70,9 @@ class TutorTests(APITestCase):
         self.assertEqual(response.data["turns"][0]["content"], OPENING_MESSAGE)
         self.assertIsNotNone(Conversation.objects.get(id=conversation_id).completed_at)
 
-    @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="I like football.")
-    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
-    def test_mira_says_goodbye_then_last_reply_ends_with_review(self, post, _transcribe):
-        conversation_id = None
+    def talk(self, count, conversation_id=None):
         responses = []
-        for _ in range(5):
+        for _ in range(count):
             data = {"audio": SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")}
             if conversation_id:
                 data["conversation_id"] = conversation_id
@@ -83,19 +80,76 @@ class TutorTests(APITestCase):
             self.assertEqual(response.status_code, 201)
             conversation_id = response.data["conversation_id"]
             responses.append(response.data)
+        return responses
 
-        self.assertFalse(responses[3]["completed"])
-        self.assertEqual(responses[3]["reply"], FAREWELL_MESSAGE)
-        last = responses[4]
+    @patch.object(
+        TutorVoiceView.transcriber,
+        "transcribe",
+        side_effect=["I like football."] * 5 + ["That's all for today, bye!"],
+    )
+    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
+    def test_mira_asks_to_continue_and_goodbye_ends_with_review(self, post, _transcribe):
+        responses = self.talk(6)
+        conversation_id = responses[0]["conversation_id"]
+
+        self.assertFalse(any(item["check_in"] for item in responses[:4]))
+        check_in = responses[4]
+        self.assertTrue(check_in["check_in"])
+        self.assertFalse(check_in["completed"])
+        self.assertEqual(check_in["reply"], LANGUAGES["en"].check_in)  # Ollama offline: fixed line
+        self.assertEqual(post.call_args_list[4].kwargs["json"]["messages"][-1]["role"], "system")
+
+        last = responses[5]
+        self.assertEqual(last["decision"], "end")
         self.assertTrue(last["completed"])
-        self.assertEqual(last["reply"], "")
-        self.assertIn("summary", last["feedback"])
-        self.assertEqual(last["score"]["replies"], 5)
+        self.assertEqual(last["reply"], FAREWELL_MESSAGE)  # Mira says goodbye before the review
+        self.assertEqual(last["score"]["replies"], 6)
         self.assertIsNone(last["score"]["accuracy"])  # Ollama offline, so no AI review
-        # opening + 5 learner turns + 4 Mira replies; no reply after the goodbye
-        self.assertEqual(ConversationTurn.objects.filter(conversation_id=conversation_id).count(), 10)
-        closing_call = post.call_args_list[3]
-        self.assertEqual(closing_call.kwargs["json"]["messages"][-1]["role"], "system")
+        # opening + 6 learner turns + 6 Mira lines (5 replies and the goodbye)
+        self.assertEqual(ConversationTurn.objects.filter(conversation_id=conversation_id).count(), 13)
+        decision_run = ModelRun.objects.get(conversation_id=conversation_id, purpose="decision")
+        self.assertEqual(decision_run.provider, "fallback")
+
+    @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="Oui, je veux parler de mon voyage.")
+    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
+    def test_wish_to_continue_adds_another_round(self, post, _transcribe):
+        responses = self.talk(5)
+        conversation_id = responses[0]["conversation_id"]
+        with patch.object(
+            TutorVoiceView.tutor, "wants_to_end", return_value=EndDecision(end=False, provider="ollama", latency_ms=5, success=True)
+        ):
+            answer = self.talk(1, conversation_id)[0]
+
+        self.assertEqual(answer["decision"], "continue")
+        self.assertFalse(answer["completed"])
+        self.assertEqual(answer["max_turns"], 11)  # 5 more replies after the answer
+        self.assertEqual(post.call_args.kwargs["json"]["messages"][-1]["content"], CONTINUE_INSTRUCTION)
+        later = self.talk(5, conversation_id)
+        self.assertFalse(any(item["check_in"] for item in later[:4]))
+        self.assertTrue(later[4]["check_in"])
+        self.assertEqual(later[4]["turn_count"], 11)
+
+    @patch("tutor.services.httpx.post")
+    def test_ollama_decides_whether_the_learner_wants_to_stop(self, post):
+        conversation = Conversation.objects.create(user=self.user, language="fr")
+        tutor = OllamaTutor()
+        post.return_value.json.return_value = {"message": {"content": '{"end": true}'}}
+        self.assertTrue(tutor.wants_to_end(conversation, "Non, je suis fatigué, on arrête là.").end)
+        post.return_value.json.return_value = {"message": {"content": '{"end": false}'}}
+        decision = tutor.wants_to_end(conversation, "Au revoir ? Non, je veux continuer !")
+        self.assertFalse(decision.end)
+        self.assertEqual(decision.provider, "ollama")
+        # An unusable answer falls back to the goodbye phrases.
+        post.return_value.json.return_value = {"message": {"content": '{"end": "maybe"}'}}
+        decision = tutor.wants_to_end(conversation, "Non merci, c’est tout.")
+        self.assertTrue(decision.end)
+        self.assertEqual(decision.provider, "fallback")
+
+    def test_goodbye_phrases_match_whole_words(self):
+        phrases = LANGUAGES["de"].goodbye_phrases
+        self.assertTrue(says_goodbye("Nein danke, das war's für heute.", phrases))
+        self.assertFalse(says_goodbye("Ich möchte über Gewichtheben sprechen.", phrases))
+        self.assertFalse(says_goodbye("Let's talk about my hobby.", LANGUAGES["en"].goodbye_phrases))
 
     @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="J'aime le football.")
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
