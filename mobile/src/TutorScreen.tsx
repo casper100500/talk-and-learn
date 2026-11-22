@@ -12,47 +12,14 @@ import { useMiraVoice } from './miraVoice';
 import { diffWords } from './textDiff';
 import { styles } from './theme';
 import { Flag } from './Flag';
-import { LANGUAGES, PracticeLanguage } from './languages';
+import { PracticeLanguage } from './languages';
 import { ScoreScreen } from './ScoreScreen';
-import { ChatMessage, ConversationFeedback, ConversationScore, FinishedConversation, Lesson, VoiceReply } from './types';
+import { ChatMessage, ConversationFeedback, ConversationScore, FinishedConversation, VoiceReply } from './types';
 
-type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
+export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
 
-export function TutorScreen({ lesson, token }: { lesson: Lesson; token: string }) {
-  const [language, setLanguage] = useState<PracticeLanguage>();
-  if (!language) return <LanguagePicker onPick={setLanguage} />;
-  return <VoiceCall lesson={lesson} token={token} language={language} onExit={() => setLanguage(undefined)} />;
-}
-
-function LanguagePicker({ onPick }: { onPick: (language: PracticeLanguage) => void }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.pickerPage, { paddingTop: insets.top + 28, paddingBottom: insets.bottom + 24 }]}>
-      <StatusBar style="light" />
-      <Text style={styles.pickerEyebrow}>CALL MIRA</Text>
-      <Text style={styles.pickerTitle}>Which language do you want to practise?</Text>
-      <View style={styles.pickerList}>
-        {LANGUAGES.map((language) => (
-          <Pressable
-            key={language.code}
-            accessibilityLabel={`Practise ${language.name}`}
-            onPress={() => onPick(language)}
-            style={({ pressed }) => [styles.languageCard, pressed && styles.languageCardPressed]}
-          >
-            <View style={styles.flagFrame}><Flag code={language.code} width={72} /></View>
-            <View style={styles.flex}>
-              <Text style={styles.languageName}>{language.name}</Text>
-              <Text style={styles.languageNative}>{language.nativeName}</Text>
-            </View>
-            <Text style={styles.languageChevron}>›</Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token: string; language: PracticeLanguage; onExit: () => void }) {
+/** Video call with Mira in the language chosen on the home screen. */
+export function TutorScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
   const openingMessage = language.opening;
   const insets = useSafeAreaInsets();
   const [stage, setStage] = useState({ width: 0, height: 0 });
@@ -100,7 +67,6 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
     try {
       const form = new FormData();
       form.append('audio', new File(uri));
-      form.append('lesson_id', String(lesson.id));
       form.append('language', language.code);
       if (conversationId) form.append('conversation_id', String(conversationId));
       const result = await apiForm<VoiceReply>('/tutor/voice/', form, token);
@@ -149,7 +115,7 @@ function VoiceCall({ lesson, token, language, onExit }: { lesson: Lesson; token:
       leaveCall();
       return;
     }
-    Alert.alert('Leave the call?', 'You will go back to the language choice without a review. Use the red button to end the call and see your review.', [
+    Alert.alert('Leave the call?', 'You will go back home without a review. Use the red button to end the call and see your review.', [
       { text: 'Stay', style: 'cancel' },
       { text: 'Leave', style: 'destructive', onPress: leaveCall },
     ]);
@@ -265,21 +231,26 @@ function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: num
   );
 }
 
-function ReviewScreen({ review, onExit }: { review: Review; onExit: () => void }) {
+export function ReviewScreen({ review, onExit, backLabel = 'Home', eyebrow = 'CONVERSATION COMPLETE' }: {
+  review: Review;
+  onExit: () => void;
+  backLabel?: string;
+  eyebrow?: string;
+}) {
   const insets = useSafeAreaInsets();
   const [showScore, setShowScore] = useState(false);
   const { feedback, messages, score } = review;
-  if (showScore && score) return <ScoreScreen score={score} onBack={() => setShowScore(false)} onExit={onExit} />;
+  if (showScore && score) return <ScoreScreen score={score} onBack={() => setShowScore(false)} onExit={onExit} exitLabel={`Back to ${backLabel.toLowerCase()}`} />;
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
       <StatusBar style="dark" />
       <View style={styles.reviewHeader}>
-        <Pressable accessibilityLabel="Back to language choice" onPress={onExit} style={styles.reviewBack}>
-          <Text style={styles.reviewBackText}>‹  Languages</Text>
+        <Pressable accessibilityLabel={`Back to ${backLabel}`} onPress={onExit} style={styles.reviewBack}>
+          <Text style={styles.reviewBackText}>‹  {backLabel}</Text>
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
-        <Text style={styles.eyebrow}>CONVERSATION COMPLETE</Text>
+        <Text style={styles.eyebrow}>{eyebrow}</Text>
         <Text style={styles.title}>Review your conversation</Text>
         <Text style={styles.reportLabel}>KEY TAKEAWAY</Text>
         <View style={styles.reportSummary}><Text style={styles.reportSummaryText}>{feedback.summary}</Text></View>
@@ -318,7 +289,7 @@ function ReviewScreen({ review, onExit }: { review: Review; onExit: () => void }
           </Pressable>
         ) : (
           <Pressable onPress={onExit} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
-            <Text style={styles.buttonText}>Start a new conversation</Text>
+            <Text style={styles.buttonText}>Back to {backLabel.toLowerCase()}</Text>
           </Pressable>
         )}
       </ScrollView>

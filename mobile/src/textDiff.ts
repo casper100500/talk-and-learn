@@ -2,7 +2,7 @@ export type DiffToken = { text: string; changed: boolean };
 
 /** Lower-case word without punctuation, so "Hier," and "hier" count as the same word. */
 function normalize(word: string): string {
-  return word.toLowerCase().replace(/[^\p{L}\p{N}']/gu, '').replace(/’/g, "'");
+  return word.toLowerCase().replace(/’/g, "'").replace(/[^\p{L}\p{N}']/gu, '');
 }
 
 function tokenize(sentence: string): string[] {
