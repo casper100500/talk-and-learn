@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from learning.models import Lesson
+from practice.services import record_call_mistakes
 
 from .models import Conversation, ConversationTurn, ModelRun
 from .serializers import TutorMessageSerializer, TutorSpeechSerializer, TutorVoiceSerializer
@@ -44,6 +45,8 @@ def complete_conversation(conversation, tutor):
         conversation.score = score_conversation(learner_lines, conversation.feedback)
         conversation.completed_at = timezone.now()
         conversation.save(update_fields=("feedback", "score", "completed_at", "updated_at"))
+        if conversation.feedback.get("reviewed"):
+            record_call_mistakes(conversation)
 
 
 def save_mira_line(conversation, tutor, mode, purpose):

@@ -10,7 +10,7 @@ import { PracticeLanguage } from './languages';
 import { styles } from './theme';
 import { Progress } from './types';
 
-type Activity = 'call' | 'drill' | 'progress';
+type Activity = 'call' | 'practice' | 'progress';
 
 /** Activity menu: pick a video call, sentence correction, or the results dashboard. */
 export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
@@ -29,12 +29,12 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
   const stats = progress?.languages.find((item) => item.code === language.code);
   const callLine = stats?.calls
     ? `${stats.calls} call${stats.calls === 1 ? '' : 's'} · average ${stats.average_score ?? '–'}`
-    : '5 turns, then a review and a score';
-  const drillLine = stats?.sentences
-    ? `${stats.sentences} answered · ${stats.accuracy}% correct`
-    : 'Spot and fix common mistakes';
+    : 'Talk freely, say goodbye for your review';
+  const practiceLine = stats?.mistakes
+    ? `${stats.mistakes} mistake${stats.mistakes === 1 ? '' : 's'} from your calls · ${stats.mastered} mastered`
+    : 'Tap-to-answer exercises from your calls';
   const progressLine = progress
-    ? `${progress.calls.completed} calls · ${progress.sentences.answered} sentences, all languages`
+    ? `${progress.calls.completed} calls · ${progress.sentences.answered} answers, all languages`
     : 'Calls, scores and accuracy';
 
   return (
@@ -64,11 +64,11 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
           onPress={() => onOpen('call')}
         />
         <ActivityCard
-          title="Fix the sentence"
-          subtitle={drillLine}
+          title="Practise my mistakes"
+          subtitle={practiceLine}
           color="#3DB85C"
           icon={<PencilIcon />}
-          onPress={() => onOpen('drill')}
+          onPress={() => onOpen('practice')}
         />
         <ActivityCard
           title="My progress"

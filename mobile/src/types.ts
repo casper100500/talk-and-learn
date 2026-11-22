@@ -34,7 +34,7 @@ export type VoiceReply = {
   feedback: ConversationFeedback | null;
   score: ConversationScore | null;
 };
-export type Screen = 'home' | 'call' | 'drill' | 'progress' | 'language';
+export type Screen = 'home' | 'call' | 'practice' | 'progress' | 'language';
 
 export type FinishedConversation = {
   conversation_id: number;
@@ -56,12 +56,13 @@ export type Progress = {
     best_score: number | null;
     recent: { id: number; language: string; completed_at: string; score: ConversationScore | null }[];
   };
+  mistakes: { saved: number; mastered: number };
   sentences: {
     answered: number;
     correct: number;
     accuracy: number | null;
     recent: {
-      id: number;
+      id: string;
       language: string;
       prompt: string;
       answer: string;
@@ -70,5 +71,38 @@ export type Progress = {
       created_at: string;
     }[];
   };
-  languages: { code: string; name: string; calls: number; average_score: number | null; sentences: number; accuracy: number | null }[];
+  languages: {
+    code: string;
+    name: string;
+    calls: number;
+    average_score: number | null;
+    sentences: number;
+    accuracy: number | null;
+    mistakes: number;
+    mastered: number;
+  }[];
 };
+
+export type ExerciseKind = 'gap' | 'order' | 'choose';
+
+/** A tap-to-answer exercise built from a call mistake (or a lesson sentence). */
+export type PracticeExercise = {
+  key: string;
+  kind: ExerciseKind;
+  source: 'call' | 'lesson';
+  mistake_id: number | null;
+  exercise_id: number | null;
+  instruction: string;
+  /** gap: the corrected sentence with "____" where the fix goes. */
+  sentence?: string;
+  /** gap and choose: the choices. */
+  options?: string[];
+  /** order: shuffled words of the corrected sentence. */
+  tiles?: string[];
+  answer: string;
+  original: string;
+  better: string;
+  explanation: string;
+};
+
+export type PracticeSession = { language: string; mistakes_saved: number; exercises: PracticeExercise[] };

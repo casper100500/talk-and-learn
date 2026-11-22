@@ -199,6 +199,14 @@ class ReviewTests(TestCase):
     def test_line_correction_ignores_punctuation_only_changes(self):
         self.assertIsNone(line_correction("Oh, hyper marché !", {"mistake": True, "better": "Oh hyper marché.", "explanation": "x"}))
         self.assertIsNone(line_correction("Je vais bien.", {"mistake": False}))
+        self.assertIsNone(line_correction(  # a rewrite, not a correction
+            "Un fort, mesdables, je suis fort, mesdables.",
+            {"mistake": True, "better": "Je suis fort, merci.", "explanation": "Rephrased."},
+        ))
+        self.assertIsNone(line_correction(
+            "Je voudrais parler sur d'autres sujets.",
+            {"mistake": True, "better": "Je voudrais parler de d'autres sujets.", "explanation": "sur -> de"},
+        ))
         self.assertIsNone(line_correction("Je vais bien.", {"mistake": True, "better": "Je vais très bien.", "explanation": "No mistake here."}))
         self.assertEqual(
             line_correction("Tu as passé ton journée ?", {"mistake": True, "better": "Tu as passé ta journée ?", "explanation": "Journée is feminine."})["better"],

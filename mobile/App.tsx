@@ -5,10 +5,10 @@ import { ActivityIndicator, BackHandler, Text, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { api } from './src/api';
-import { DrillScreen } from './src/DrillScreen';
 import { HomeScreen } from './src/HomeScreen';
 import { LanguagePicker } from './src/LanguagePicker';
 import { LANGUAGES, PracticeLanguage } from './src/languages';
+import { PracticeScreen } from './src/PracticeScreen';
 import { ProgressScreen } from './src/ProgressScreen';
 import { styles } from './src/theme';
 import { TutorScreen } from './src/TutorScreen';
@@ -74,7 +74,9 @@ export default function App() {
       return <LanguagePicker current={language} onPick={pickLanguage} onBack={language ? home : undefined} />;
     }
     if (screen === 'call') return <TutorScreen token={token} language={language} onExit={home} />;
-    if (screen === 'drill') return <DrillScreen token={token} language={language} onExit={home} />;
+    if (screen === 'practice') {
+      return <PracticeScreen token={token} language={language} onExit={home} onCall={() => setScreen('call')} />;
+    }
     if (screen === 'progress') return <ProgressScreen token={token} onExit={home} />;
     return <HomeScreen token={token} language={language} onOpen={setScreen} onChangeLanguage={() => setScreen('language')} />;
   }

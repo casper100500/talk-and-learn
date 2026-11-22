@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "accounts",
     "learning",
     "tutor",
+    "practice",
 ]
 
 MIDDLEWARE = [

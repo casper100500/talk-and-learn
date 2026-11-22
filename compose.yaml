@@ -32,7 +32,8 @@ services:
       POSTGRES_PORT: "5432"
       OLLAMA_URL: http://host.docker.internal:11434
       OLLAMA_MODEL: qwen3-vl:4b-instruct-q4_K_M
-      OLLAMA_REVIEW_MODEL: ${OLLAMA_REVIEW_MODEL:-}
+      # Larger model for the end-of-call review (run `ollama pull qwen2.5:7b` once).
+      OLLAMA_REVIEW_MODEL: ${OLLAMA_REVIEW_MODEL:-qwen2.5:7b}
       SPEECH_URL: http://speech:9000
     ports:
       - "8000:8000"
@@ -88,7 +89,7 @@ services:
   backend-test:
     profiles: ["tools"]
     build: ./backend
-    command: python manage.py test accounts learning tutor
+    command: python manage.py test accounts learning tutor practice
     environment:
       DJANGO_SECRET_KEY: local-container-test-key
       DB_ENGINE: postgresql
