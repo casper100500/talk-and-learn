@@ -9,8 +9,8 @@ class PracticeLanguage:
     name: str
     opening: str
     farewell: str
-    check_in: str
-    # Offline fallback when Ollama cannot decide whether the learner wants to stop.
+    # Offline fallback when Ollama cannot tell whether the learner is ending the call.
+    # Only unambiguous goodbyes: the check runs on every message, mid-conversation too.
     goodbye_phrases: tuple[str, ...] = ()
 
 
@@ -18,34 +18,32 @@ LANGUAGES = {
     "en": PracticeLanguage(
         code="en",
         name="English",
-        opening="Hi there! I'm Mira. What topic would you like to talk about today?",
-        farewell="It was really nice talking to you, but I have to go now. See you next time!",
-        check_in="Shall we keep talking, or is that all for today?",
+        opening="Hi! How are you today? What would you like to talk about?",
+        farewell="It was really nice talking to you. See you next time, bye!",
         goodbye_phrases=(
-            "bye", "goodbye", "that's all", "that is all", "that's it", "enough", "no more",
-            "results", "review", "finish", "i have to go", "i need to go", "no thanks", "no thank you",
+            "bye", "goodbye", "good bye", "i have to go now", "i need to go now", "i have to go",
+            "that's all for today", "let's finish here", "let's stop here", "see you next time",
         ),
     ),
     "fr": PracticeLanguage(
         code="fr",
         name="French",
-        opening="Salut ! Je suis Mira. De quel sujet aimerais-tu parler aujourd'hui ?",
-        farewell="C'était vraiment sympa de parler avec toi, mais je dois y aller. À la prochaine !",
-        check_in="On continue à parler, ou c'est tout pour aujourd'hui ?",
+        opening="Salut ! Comment ça va aujourd'hui ? De quoi aimerais-tu parler ?",
+        farewell="C'était vraiment sympa de parler avec toi. À la prochaine, au revoir !",
         goodbye_phrases=(
-            "au revoir", "c'est tout", "ça suffit", "ca suffit", "résultats",
-            "fini", "je dois y aller", "je dois partir", "non merci", "à la prochaine", "bye",
+            "au revoir", "à la prochaine", "à bientôt", "je dois y aller", "je dois partir",
+            "c'est tout pour aujourd'hui", "on s'arrête là", "on arrête là", "bye",
         ),
     ),
     "de": PracticeLanguage(
         code="de",
         name="German",
-        opening="Hallo! Ich bin Mira. Worüber möchtest du heute sprechen?",
-        farewell="Es war wirklich schön, mit dir zu sprechen, aber ich muss jetzt los. Bis zum nächsten Mal!",
-        check_in="Wollen wir weiterreden, oder ist das alles für heute?",
+        opening="Hallo! Wie geht es dir heute? Worüber möchtest du sprechen?",
+        farewell="Es war wirklich schön, mit dir zu sprechen. Bis zum nächsten Mal, tschüss!",
         goodbye_phrases=(
-            "tschüss", "tschüs", "auf wiedersehen", "das war's", "das wars", "das ist alles", "genug",
-            "ergebnisse", "schluss", "ich muss gehen", "ich muss los", "nein danke", "bye",
+            "tschüss", "tschüs", "auf wiedersehen", "bis zum nächsten mal", "bis bald",
+            "ich muss gehen", "ich muss los", "das war's für heute", "das wars für heute",
+            "hören wir hier auf", "bye",
         ),
     ),
 }

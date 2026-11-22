@@ -18,7 +18,7 @@ export const LANGUAGES: PracticeLanguage[] = [
     nativeName: 'English',
     speechLocale: 'en-US',
     voice: 'device',
-    opening: "Hi there! I'm Mira. What topic would you like to talk about today?",
+    opening: 'Hi! How are you today? What would you like to talk about?',
   },
   {
     code: 'fr',
@@ -26,7 +26,7 @@ export const LANGUAGES: PracticeLanguage[] = [
     nativeName: 'Français',
     speechLocale: 'fr-FR',
     voice: 'server',
-    opening: "Salut ! Je suis Mira. De quel sujet aimerais-tu parler aujourd'hui ?",
+    opening: "Salut ! Comment ça va aujourd'hui ? De quoi aimerais-tu parler ?",
   },
   {
     code: 'de',
@@ -34,6 +34,6 @@ export const LANGUAGES: PracticeLanguage[] = [
     nativeName: 'Deutsch',
     speechLocale: 'de-DE',
     voice: 'server',
-    opening: 'Hallo! Ich bin Mira. Worüber möchtest du heute sprechen?',
+    opening: 'Hallo! Wie geht es dir heute? Worüber möchtest du sprechen?',
   },
 ];
