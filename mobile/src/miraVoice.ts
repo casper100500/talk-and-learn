@@ -7,65 +7,92 @@ import { PracticeLanguage } from './languages';
 
 // If the server voice has not started by then, fall back to the phone's voice.
 const SERVER_START_TIMEOUT_MS = 12000;
+// Poll playback often so Mira's mouth starts with the first sound, not up to half a second later.
+const STATUS_INTERVAL_MS = 100;
 
 /**
  * Mira's voice for one call.
  * - 'device' languages use the phone's text-to-speech (good for English).
  * - 'server' languages stream a native neural voice from the backend (French, German),
  *   because phones without that voice installed read the text with an English accent.
+ *
+ * `preparing` covers the wait before any sound (server synthesis, download, buffering);
+ * `speaking` is true only while audio is actually playing, so the avatar's mouth and the
+ * sound-wave cue match what the learner hears.
  */
 export function useMiraVoice(language: PracticeLanguage, token: string) {
-  const player = useAudioPlayer(null);
+  const player = useAudioPlayer(null, { updateInterval: STATUS_INTERVAL_MS });
   const status = useAudioPlayerStatus(player);
+  const [preparing, setPreparing] = useState(false);
   const [deviceSpeaking, setDeviceSpeaking] = useState(false);
   const [serverSpeaking, setServerSpeaking] = useState(false);
-  const started = useRef(false);
+  const waitingForServer = useRef(false);
   const fallbackTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const sayOnDevice = useCallback((text: string) => {
+    setPreparing(true);
     Speech.speak(text, {
       language: language.speechLocale,
       rate: 0.92,
-      onStart: () => setDeviceSpeaking(true),
-      onDone: () => setDeviceSpeaking(false),
-      onStopped: () => setDeviceSpeaking(false),
-      onError: () => setDeviceSpeaking(false),
+      onStart: () => {
+        setPreparing(false);
+        setDeviceSpeaking(true);
+      },
+      onDone: () => {
+        setPreparing(false);
+        setDeviceSpeaking(false);
+      },
+      onStopped: () => {
+        setPreparing(false);
+        setDeviceSpeaking(false);
+      },
+      onError: () => {
+        setPreparing(false);
+        setDeviceSpeaking(false);
+      },
     });
   }, [language.speechLocale]);
 
-  // Track the server clip: it counts as speaking from the request until playback ends.
+  // Server clip: speaking starts when playback really moves and ends when it stops.
   useEffect(() => {
-    if (!serverSpeaking) return;
-    if (status.playing) started.current = true;
-    if (status.didJustFinish || (started.current && !status.playing && !status.isBuffering)) {
+    const audible = status.playing && !status.isBuffering && status.currentTime > 0;
+    if (waitingForServer.current && audible) {
+      waitingForServer.current = false;
       clearTimeout(fallbackTimer.current);
+      setPreparing(false);
+      setServerSpeaking(true);
+      return;
+    }
+    if (serverSpeaking && (status.didJustFinish || (!status.playing && !status.isBuffering))) {
       setServerSpeaking(false);
     }
-  }, [serverSpeaking, status.playing, status.didJustFinish, status.isBuffering]);
+  }, [serverSpeaking, status.playing, status.didJustFinish, status.isBuffering, status.currentTime]);
 
   const say = useCallback((text: string) => {
     if (language.voice === 'device') {
-      setDeviceSpeaking(true);
       sayOnDevice(text);
       return;
     }
-    started.current = false;
-    setServerSpeaking(true);
+    waitingForServer.current = true;
+    setServerSpeaking(false);
+    setPreparing(true);
     const query = `language=${language.code}&text=${encodeURIComponent(text)}`;
     player.replace({ uri: apiUrl(`/tutor/speech/?${query}`), headers: { Authorization: `Token ${token}` } });
     player.play();
     clearTimeout(fallbackTimer.current);
     fallbackTimer.current = setTimeout(() => {
-      if (started.current) return;
+      if (!waitingForServer.current) return;
+      waitingForServer.current = false;
       player.pause();
-      setServerSpeaking(false);
       sayOnDevice(text);
     }, SERVER_START_TIMEOUT_MS);
   }, [language.voice, language.code, player, token, sayOnDevice]);
 
   const stop = useCallback(async () => {
     clearTimeout(fallbackTimer.current);
+    waitingForServer.current = false;
     player.pause();
+    setPreparing(false);
     setServerSpeaking(false);
     setDeviceSpeaking(false);
     await Speech.stop();
@@ -76,5 +103,5 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
     Speech.stop();
   }, []);
 
-  return { speaking: deviceSpeaking || serverSpeaking, say, stop };
+  return { preparing, speaking: deviceSpeaking || serverSpeaking, say, stop };
 }
