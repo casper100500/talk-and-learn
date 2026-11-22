@@ -22,6 +22,10 @@ export type Review = { feedback: ConversationFeedback; score: ConversationScore 
 
 const SUBTITLES_KEY = 'callSubtitles';
 const MODEL_KEY = 'chatModel';
+// Subtitles sit above the hang-up button (CAPTION_BOTTOM from the stage bottom) and stop
+// below the "Your turn" cue (which ends CUE_BOTTOM below the safe-area top).
+const CAPTION_BOTTOM = 134;
+const CUE_BOTTOM = 130;
 
 /** Video call with Mira in the language chosen on the home screen. */
 export function TutorScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
@@ -216,9 +220,15 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
         </View>
         {subtitles && !thinking && !isRecording && miraLine ? (
-          <View style={styles.captionBox} accessibilityLiveRegion="polite">
+          <View
+            style={[styles.captionBox, { maxHeight: Math.max(120, stage.height - CAPTION_BOTTOM - insets.top - CUE_BOTTOM) }]}
+            accessibilityLiveRegion="polite"
+          >
             {youLine ? <Text style={styles.captionYou} numberOfLines={2}>You: {youLine}</Text> : null}
-            <Text style={styles.captionMira}>{miraLine}</Text>
+            {/* A long reply scrolls inside the box instead of growing over the cue and Mira. */}
+            <ScrollView style={styles.captionScroll} showsVerticalScrollIndicator>
+              <Text style={styles.captionMira}>{miraLine}</Text>
+            </ScrollView>
           </View>
         ) : null}
         <View style={styles.hangUpSlot}>
