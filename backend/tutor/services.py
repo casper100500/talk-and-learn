@@ -1,3 +1,4 @@
+import difflib
 import json
 import re
 import unicodedata
@@ -72,7 +73,9 @@ def line_review_prompt(language: str) -> str:
         f"You are a strict but fair {language} teacher. You get one sentence a learner said aloud; "
         "it was written down by speech recognition, so ignore punctuation, capital letters and "
         "repeated words, never change names of people, places, brands or radio stations, and ignore "
-        "a word that makes no sense (probably a recognition error). Decide whether the sentence has "
+        "a word that makes no sense (probably a recognition error). The speaker's own gender is "
+        "unknown, so never change words that agree with the speaker (je suis allé / allée). Keep "
+        "required contractions and elisions (d'autres, au, du, l'). Decide whether the sentence has "
         "a real grammar or vocabulary mistake (article or gender, preposition, verb form, agreement, "
         f'word order, wrong word). Return only JSON: {{"mistake": false}} if it is acceptable spoken '
         f'{language}, or {{"mistake": true, "better": the same sentence with only the mistake fixed, '
@@ -91,7 +94,9 @@ def check_prompt(language: str) -> str:
     return (
         f"You are a strict {language} teacher checking a correction proposed by an assistant. "
         "The learner's line comes from speech recognition, so punctuation and capital letters do "
-        'not matter. Return only JSON {"valid": true} if the learner\'s line really contains a '
+        "not matter. The speaker's gender is unknown: a change that only switches agreement with "
+        "the speaker (allé to allée) is not valid. Wrong contractions or elisions (de d'autres, "
+        'de le) are not valid. Return only JSON {"valid": true} if the learner\'s line really contains a '
         f"mistake, the proposed line fixes it, the proposed line is correct, natural {language} "
         "made of real words, and the explanation describes the change correctly. Otherwise "
         'return {"valid": false}.'
@@ -116,6 +121,22 @@ REVIEW_TIMEOUT = 120  # per request; a larger review model may run partly on the
 STRICT = {"temperature": 0, "num_predict": 160, "repeat_penalty": 1.15}
 
 
+# Contractions that are never correct French; a "fix" producing one is the model's own mistake.
+IMPOSSIBLE_FRENCH = re.compile(r"\b(?:de d'|de des\b|de les\b|de le\b|à le\b|à les\b)")
+
+
+MAX_CHANGED_WORDS = 4
+MIN_SIMILARITY = 0.6
+
+
+def is_small_fix(original: str, better: str) -> bool:
+    """A correction keeps most of the learner's words and changes only a few of them."""
+    a, b = normalize_text(original).split(), normalize_text(better).split()
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    changed = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in matcher.get_opcodes() if tag != "equal")
+    return changed <= MAX_CHANGED_WORDS and matcher.ratio() >= MIN_SIMILARITY
+
+
 def line_correction(line: str, data: dict) -> dict | None:
     """The model's verdict on one line as a correction, or None when nothing real changed."""
     if not isinstance(data, dict) or data.get("mistake") is not True:
@@ -124,6 +145,10 @@ def line_correction(line: str, data: dict) -> dict | None:
     explanation = str(data.get("explanation") or "").strip()
     if not better or normalize_text(better) == normalize_text(line):
         return None
+    if IMPOSSIBLE_FRENCH.search(normalize_text(better)) and not IMPOSSIBLE_FRENCH.search(normalize_text(line)):
+        return None
+    if not is_small_fix(line, better):
+        return None  # a rewrite is a guess about meaning, not a correction to learn from
     if explanation.lower().startswith(("no mistake", "no correction", "this is correct")):
         return None
     return {"original": line.strip(), "better": better, "explanation": explanation}

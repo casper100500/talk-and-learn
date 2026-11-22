@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from learning.models import Attempt
+from practice.models import MASTERED_AFTER, Mistake, PracticeAttempt
 
 from .languages import LANGUAGES
 from .models import Conversation
@@ -38,19 +39,38 @@ def build_progress(user) -> dict:
         .order_by("-completed_at")
         .values("id", "language", "completed_at", "score")
     )
-    attempts = list(
-        Attempt.objects.filter(user=user)
-        .order_by("-created_at", "-id")
-        .values(
-            "id",
-            "answer",
-            "is_correct",
-            "created_at",
-            "exercise__prompt",
-            "exercise__expected_answer",
-            "exercise__lesson__language",
+    # Typed lesson answers and tap-to-answer practice count together as "practice".
+    attempts = [
+        {
+            "id": f"lesson-{item['id']}",
+            "language": item["exercise__lesson__language"],
+            "prompt": item["exercise__prompt"],
+            "answer": item["answer"],
+            "expected_answer": item["exercise__expected_answer"],
+            "is_correct": item["is_correct"],
+            "created_at": item["created_at"],
+        }
+        for item in Attempt.objects.filter(user=user).values(
+            "id", "answer", "is_correct", "created_at",
+            "exercise__prompt", "exercise__expected_answer", "exercise__lesson__language",
         )
-    )
+    ]
+    attempts += [
+        {
+            "id": f"practice-{item['id']}",
+            "language": item["language"],
+            "prompt": item["prompt"],
+            "answer": item["answer"],
+            "expected_answer": item["expected"],
+            "is_correct": item["is_correct"],
+            "created_at": item["created_at"],
+        }
+        for item in PracticeAttempt.objects.filter(user=user).values(
+            "id", "language", "prompt", "answer", "expected", "is_correct", "created_at",
+        )
+    ]
+    attempts.sort(key=lambda item: item["created_at"], reverse=True)
+    mistakes = list(Mistake.objects.filter(user=user).values("language", "times_correct"))
     scores = [call["score"]["overall"] for call in calls if call["score"].get("overall") is not None]
     correct = sum(1 for attempt in attempts if attempt["is_correct"])
 
@@ -64,8 +84,9 @@ def build_progress(user) -> dict:
             for call in calls
             if call["language"] == code and call["score"].get("overall") is not None
         ]
-        language_attempts = [attempt for attempt in attempts if attempt["exercise__lesson__language"] == code]
+        language_attempts = [attempt for attempt in attempts if attempt["language"] == code]
         language_correct = sum(1 for attempt in language_attempts if attempt["is_correct"])
+        language_mistakes = [item for item in mistakes if item["language"] == code]
         languages.append(
             {
                 "code": code,
@@ -74,6 +95,8 @@ def build_progress(user) -> dict:
                 "average_score": _average(language_scores),
                 "sentences": len(language_attempts),
                 "accuracy": _percent(language_correct, len(language_attempts)),
+                "mistakes": len(language_mistakes),
+                "mastered": sum(1 for item in language_mistakes if item["times_correct"] >= MASTERED_AFTER),
             }
         )
 
@@ -98,18 +121,11 @@ def build_progress(user) -> dict:
             "answered": len(attempts),
             "correct": correct,
             "accuracy": _percent(correct, len(attempts)),
-            "recent": [
-                {
-                    "id": attempt["id"],
-                    "language": attempt["exercise__lesson__language"],
-                    "prompt": attempt["exercise__prompt"],
-                    "answer": attempt["answer"],
-                    "expected_answer": attempt["exercise__expected_answer"],
-                    "is_correct": attempt["is_correct"],
-                    "created_at": attempt["created_at"],
-                }
-                for attempt in attempts[:RECENT_LIMIT]
-            ],
+            "recent": attempts[:RECENT_LIMIT],
+        },
+        "mistakes": {
+            "saved": len(mistakes),
+            "mastered": sum(1 for item in mistakes if item["times_correct"] >= MASTERED_AFTER),
         },
         "languages": languages,
     }

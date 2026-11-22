@@ -87,7 +87,7 @@ export function ProgressScreen({ token, onExit }: { token: string; onExit: () =>
           <Text style={styles.title}>Results</Text>
           <View style={styles.scoreStats}>
             <StatTile value={progress.calls.completed} label="Calls" />
-            <StatTile value={progress.sentences.answered} label="Sentences" />
+            <StatTile value={progress.sentences.answered} label="Answers" />
             <StatTile value={progress.streak_days} label="Day streak" />
           </View>
 
@@ -116,19 +116,24 @@ export function ProgressScreen({ token, onExit }: { token: string; onExit: () =>
             </Pressable>
           ))}
 
-          <Text style={styles.sectionTitle}>Fix the sentence</Text>
+          <Text style={styles.sectionTitle}>Practice</Text>
           <Meter
             label="Accuracy"
             value={progress.sentences.accuracy}
             detail={progress.sentences.answered
-              ? `${progress.sentences.correct} of ${progress.sentences.answered} sentences correct`
-              : 'Answer a sentence to see your accuracy.'}
+              ? `${progress.sentences.correct} of ${progress.sentences.answered} answers correct`
+              : 'Practise your mistakes to see your accuracy.'}
           />
+          <View style={styles.scoreStats}>
+            <StatTile value={progress.mistakes.saved} label="Mistakes saved" />
+            <StatTile value={progress.mistakes.mastered} label="Mastered" />
+          </View>
           {progress.sentences.recent.map((attempt) => (
             <View key={attempt.id} style={styles.historyRow}>
               <Text style={[styles.resultMark, attempt.is_correct ? styles.resultMarkGood : styles.resultMarkBad]}>{attempt.is_correct ? '✓' : '✗'}</Text>
               <View style={styles.flex}>
                 <Text style={styles.meta}>{attempt.is_correct ? 'Correct' : 'Wrong'} · {formatDate(attempt.created_at)}</Text>
+                {attempt.prompt.includes('____') && <Text style={styles.cardText}>{attempt.prompt}</Text>}
                 <Text style={styles.correctionOriginal}>{attempt.answer}</Text>
                 {!attempt.is_correct && <Text style={styles.cardText}>Correct: {attempt.expected_answer}</Text>}
               </View>
@@ -146,7 +151,10 @@ export function ProgressScreen({ token, onExit }: { token: string; onExit: () =>
                   {language.calls} call{language.calls === 1 ? '' : 's'}{language.average_score !== null ? ` · average ${language.average_score}` : ''}
                 </Text>
                 <Text style={styles.cardText}>
-                  {language.sentences} sentence{language.sentences === 1 ? '' : 's'}{language.accuracy !== null ? ` · ${language.accuracy}% correct` : ''}
+                  {language.sentences} answer{language.sentences === 1 ? '' : 's'}{language.accuracy !== null ? ` · ${language.accuracy}% correct` : ''}
+                </Text>
+                <Text style={styles.cardText}>
+                  {language.mistakes} mistake{language.mistakes === 1 ? '' : 's'} saved · {language.mastered} mastered
                 </Text>
               </View>
             </View>
