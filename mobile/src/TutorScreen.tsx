@@ -36,6 +36,10 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   // Waiting for Mira's audio to arrive looks like thinking, so her mouth only moves with real sound.
   const thinking = processing || voice.preparing;
   const [review, setReview] = useState<Review>();
+  // Review that opens once Mira has finished saying goodbye.
+  const [pendingReview, setPendingReview] = useState<Review>();
+  // Mira asked "keep talking or stop?" and waits for the learner's answer.
+  const [awaitingDecision, setAwaitingDecision] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -45,8 +49,14 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!pendingReview || voice.preparing || voice.speaking) return;
+    const timer = setTimeout(() => setReview(pendingReview), 600);
+    return () => clearTimeout(timer);
+  }, [pendingReview, voice.preparing, voice.speaking]);
+
   async function startRecording() {
-    if (processing || review) return;
+    if (processing || review || pendingReview) return;
     setError('');
     const permission = await AudioModule.requestRecordingPermissionsAsync();
     if (!permission.granted) {
@@ -78,8 +88,14 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       setTurnCount(result.turn_count);
       setMaxTurns(result.max_turns);
       setMessages(updated);
+      setAwaitingDecision(result.check_in);
       if (result.reply) voice.say(result.reply);
-      if (result.completed && result.feedback) setReview({ feedback: result.feedback, score: result.score, messages: updated });
+      if (result.completed && result.feedback) {
+        const finished = { feedback: result.feedback, score: result.score, messages: updated };
+        // Let Mira say goodbye before the review appears.
+        if (result.reply) setPendingReview(finished);
+        else setReview(finished);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to process the recording.');
     } finally {
@@ -127,6 +143,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
+  const wrapping = finishing || !!pendingReview;
   const avatarState: MiraState = isRecording ? 'listening' : thinking || finishing ? 'thinking' : speaking ? 'speaking' : 'idle';
 
   return (
@@ -149,7 +166,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       >
         {stage.height > 0 && <MiraAvatar state={avatarState} width={stage.width} height={stage.height} />}
         <View style={[styles.callCueSlot, { top: insets.top + 74 }]}>
-          <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
+          <CallCue state={avatarState} seconds={seconds} finishing={finishing} awaitingDecision={awaitingDecision} />
         </View>
         <View style={styles.hangUpSlot}>
           <Pressable
@@ -175,13 +192,13 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         ) : (
           <Pressable
             accessibilityLabel="Start recording"
-            disabled={thinking || speaking || finishing}
+            disabled={thinking || speaking || wrapping}
             onPress={startRecording}
-            style={[styles.callButtonRing, (thinking || speaking || finishing) && styles.buttonMuted]}
+            style={[styles.callButtonRing, (thinking || speaking || wrapping) && styles.buttonMuted]}
           >
             <View style={styles.callButton}>
               {thinking || finishing ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
-              <Text style={styles.callButtonText}>{finishing ? 'PREPARING REVIEW' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
+              <Text style={styles.callButtonText}>{finishing || (pendingReview && !speaking) ? 'PREPARING REVIEW' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
             </View>
           </Pressable>
         )}
@@ -191,7 +208,12 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 }
 
 /** Wordless cue above Mira: sound waves while she talks, dots while she thinks, a timer while listening. */
-function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: number; finishing: boolean }) {
+function CallCue({ state, seconds, finishing, awaitingDecision }: {
+  state: MiraState;
+  seconds: number;
+  finishing: boolean;
+  awaitingDecision: boolean;
+}) {
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -206,7 +228,11 @@ function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: num
   }, [pulse]);
 
   if (state === 'idle') {
-    return <View style={styles.callCue}><Text style={styles.callCueText}>Your turn</Text></View>;
+    return (
+      <View style={styles.callCue}>
+        <Text style={styles.callCueText}>{awaitingDecision ? 'Keep talking or say goodbye' : 'Your turn'}</Text>
+      </View>
+    );
   }
   if (state === 'listening') {
     return <View style={[styles.callCue, styles.callCueListening]}><View style={styles.recDot} /><Text style={styles.callCueText}>Listening · {seconds}s</Text></View>;

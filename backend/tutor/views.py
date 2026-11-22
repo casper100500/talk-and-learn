@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -15,7 +16,7 @@ from .scoring import score_conversation
 from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber
 
 
-MAX_LEARNER_TURNS = 5
+TURNS_PER_ROUND = 5
 
 
 def get_or_create_conversation(user, data):
@@ -47,38 +48,8 @@ def complete_conversation(conversation, tutor):
         conversation.save(update_fields=("feedback", "score", "completed_at", "updated_at"))
 
 
-def add_tutor_turn(conversation, message, tutor):
-    """Save the learner's turn and Mira's answer.
-
-    The call lasts MAX_LEARNER_TURNS learner replies. Mira says goodbye in her answer to
-    the second-to-last turn, the learner replies once more, and the call ends with a review.
-    """
-    ConversationTurn.objects.create(
-        conversation=conversation,
-        role=ConversationTurn.Role.USER,
-        content=message,
-    )
-    turn_count = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
-    completed = turn_count >= MAX_LEARNER_TURNS
-    result = {
-        "conversation_id": conversation.id,
-        "reply": "",
-        "provider": "none",
-        "model": "",
-        "latency_ms": 0,
-        "turn_count": turn_count,
-        "max_turns": MAX_LEARNER_TURNS,
-        "completed": completed,
-        "feedback": None,
-        "score": None,
-    }
-    if completed:
-        complete_conversation(conversation, tutor)
-        result["feedback"] = conversation.feedback
-        result["score"] = conversation.score
-        return result
-
-    reply = tutor.reply(conversation, closing=turn_count == MAX_LEARNER_TURNS - 1)
+def save_mira_line(conversation, tutor, mode, purpose):
+    reply = tutor.reply(conversation, mode=mode)
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.ASSISTANT,
@@ -86,13 +57,90 @@ def add_tutor_turn(conversation, message, tutor):
     )
     ModelRun.objects.create(
         conversation=conversation,
+        purpose=purpose,
         provider=reply.provider,
         model=reply.model,
         latency_ms=reply.latency_ms,
         success=reply.success,
         error=reply.error,
     )
-    result.update(reply=reply.content, provider=reply.provider, model=reply.model, latency_ms=reply.latency_ms)
+    return reply
+
+
+def add_tutor_turn(conversation, message, tutor):
+    """Save the learner's turn and Mira's answer.
+
+    A call runs in rounds of TURNS_PER_ROUND learner replies. On the last reply of a round
+    Mira reacts and asks whether to keep talking. The LLM reads the learner's answer: a
+    clear wish to stop gets a spoken goodbye and the review; anything else continues the
+    conversation for another round.
+    """
+    ConversationTurn.objects.create(
+        conversation=conversation,
+        role=ConversationTurn.Role.USER,
+        content=message,
+    )
+    turn_count = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
+    result = {
+        "conversation_id": conversation.id,
+        "reply": "",
+        "provider": "none",
+        "model": "",
+        "latency_ms": 0,
+        "turn_count": turn_count,
+        "max_turns": conversation.max_turns,
+        "check_in": False,
+        "decision": None,
+        "completed": False,
+        "feedback": None,
+        "score": None,
+    }
+
+    mode, purpose = "chat", ModelRun.Purpose.REPLY
+    if conversation.awaiting_decision:
+        decision = tutor.wants_to_end(conversation, message)
+        ModelRun.objects.create(
+            conversation=conversation,
+            purpose=ModelRun.Purpose.DECISION,
+            provider=decision.provider,
+            model=settings.OLLAMA_MODEL,
+            latency_ms=decision.latency_ms,
+            success=decision.success,
+            error=decision.error,
+        )
+        conversation.awaiting_decision = False
+        if decision.end:
+            conversation.save(update_fields=("awaiting_decision", "updated_at"))
+            reply = save_mira_line(conversation, tutor, "closing", ModelRun.Purpose.FAREWELL)
+            complete_conversation(conversation, tutor)
+            result.update(
+                reply=reply.content,
+                provider=reply.provider,
+                model=reply.model,
+                latency_ms=reply.latency_ms,
+                decision="end",
+                completed=True,
+                feedback=conversation.feedback,
+                score=conversation.score,
+            )
+            return result
+        conversation.max_turns = turn_count + TURNS_PER_ROUND
+        conversation.save(update_fields=("awaiting_decision", "max_turns", "updated_at"))
+        mode, result["decision"] = "continue", "continue"
+    elif turn_count >= conversation.max_turns:
+        mode, purpose = "check_in", ModelRun.Purpose.CHECK_IN
+        conversation.awaiting_decision = True
+        conversation.save(update_fields=("awaiting_decision", "updated_at"))
+        result["check_in"] = True
+
+    reply = save_mira_line(conversation, tutor, mode, purpose)
+    result.update(
+        reply=reply.content,
+        provider=reply.provider,
+        model=reply.model,
+        latency_ms=reply.latency_ms,
+        max_turns=conversation.max_turns,
+    )
     return result
 
 
