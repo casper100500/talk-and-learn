@@ -132,6 +132,20 @@ class TutorVoiceView(APIView):
 
 
 
+def review_payload(conversation):
+    return {
+        "conversation_id": conversation.id,
+        "language": conversation.language,
+        "completed_at": conversation.completed_at,
+        "feedback": conversation.feedback,
+        "score": conversation.score,
+        "turns": [
+            {"role": turn.role, "content": turn.content}
+            for turn in conversation.turns.order_by("created_at", "id")
+        ],
+    }
+
+
 class TutorFinishView(APIView):
     """End a call early and return the review the learner sees after hanging up."""
 
@@ -140,18 +154,17 @@ class TutorFinishView(APIView):
     def post(self, request, conversation_id):
         conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
         complete_conversation(conversation, self.tutor)
-        return Response(
-            {
-                "conversation_id": conversation.id,
-                "language": conversation.language,
-                "feedback": conversation.feedback,
-                "score": conversation.score,
-                "turns": [
-                    {"role": turn.role, "content": turn.content}
-                    for turn in conversation.turns.order_by("created_at", "id")
-                ],
-            }
+        return Response(review_payload(conversation))
+
+
+class TutorConversationView(APIView):
+    """Reopen the review of a finished call from the progress dashboard."""
+
+    def get(self, request, conversation_id):
+        conversation = get_object_or_404(
+            Conversation, id=conversation_id, user=request.user, completed_at__isnull=False
         )
+        return Response(review_payload(conversation))
 
 
 class TutorSpeechView(APIView):

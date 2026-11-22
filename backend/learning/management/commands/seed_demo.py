@@ -3,41 +3,107 @@ from django.core.management.base import BaseCommand
 from learning.models import Exercise, Lesson
 
 
+FIX_THE_SENTENCE = "Each sentence has one mistake. Rewrite it correctly."
+
+LESSONS = [
+    {
+        "title": "Talking about yesterday",
+        "description": "Practise the past simple in a short conversation.",
+        "language": "en",
+        "order": 1,
+        "exercises": [
+            ("Correct this sentence: I go to the cinema yesterday.", "I went to the cinema yesterday.",
+             "Use 'went', the past form of 'go', with yesterday."),
+            ("Complete the sentence: We ___ dinner at home last night. (cook)", "We cooked dinner at home last night.",
+             "For a regular verb, add -ed: cook becomes cooked."),
+        ],
+    },
+    {
+        "title": "Fix the sentence: everyday mistakes",
+        "description": FIX_THE_SENTENCE,
+        "language": "en",
+        "order": 2,
+        "exercises": [
+            ("She don't like coffee.", "She doesn't like coffee.",
+             "With he, she and it, use 'doesn't'."),
+            ("I am agree with you.", "I agree with you.",
+             "'Agree' is a verb, so it does not need 'am'."),
+            ("He has 25 years.", "He is 25 years old.",
+             "In English, age uses 'to be': he is 25 years old."),
+            ("We was at home last night.", "We were at home last night.",
+             "With we, you and they, the past of 'be' is 'were'."),
+            ("I have seen him yesterday.", "I saw him yesterday.",
+             "With a finished time like 'yesterday', use the past simple."),
+            ("Can you explain me this word?", "Can you explain this word to me?",
+             "Say 'explain something to someone'."),
+        ],
+    },
+    {
+        "title": "Corrige la phrase",
+        "description": FIX_THE_SENTENCE,
+        "language": "fr",
+        "order": 1,
+        "exercises": [
+            ("Je suis allé au le cinéma.", "Je suis allé au cinéma.",
+             "'Au' already means 'à + le', so 'le' is not repeated."),
+            ("Elle a parti hier.", "Elle est partie hier.",
+             "'Partir' uses 'être' in the passé composé, and the participle agrees: partie."),
+            ("Je suis 20 ans.", "J'ai 20 ans.",
+             "In French, age uses 'avoir': j'ai 20 ans."),
+            ("Il fait froid, je suis froid.", "Il fait froid, j'ai froid.",
+             "To say you feel cold, use 'avoir froid'."),
+            ("Je ne aime pas le café.", "Je n'aime pas le café.",
+             "'Ne' becomes n' before a vowel."),
+            ("Je vais à la France cet été.", "Je vais en France cet été.",
+             "Use 'en' before feminine country names: en France."),
+        ],
+    },
+    {
+        "title": "Korrigiere den Satz",
+        "description": FIX_THE_SENTENCE,
+        "language": "de",
+        "order": 1,
+        "exercises": [
+            ("Ich habe nach Hause gegangen.", "Ich bin nach Hause gegangen.",
+             "Verbs of movement like 'gehen' form the Perfekt with 'sein'."),
+            ("Gestern ich habe Fußball gespielt.", "Gestern habe ich Fußball gespielt.",
+             "The verb comes second: after 'gestern' comes 'habe', then the subject."),
+            ("Ich habe 30 Jahre alt.", "Ich bin 30 Jahre alt.",
+             "In German, age uses 'sein': ich bin 30 Jahre alt."),
+            ("Ich weiß, dass er kommt morgen.", "Ich weiß, dass er morgen kommt.",
+             "In a 'dass' clause the verb goes to the end."),
+            ("Ich fahre mit der Bus.", "Ich fahre mit dem Bus.",
+             "'Mit' takes the dative: der Bus becomes dem Bus."),
+            ("Das ist mein Schwester.", "Das ist meine Schwester.",
+             "'Schwester' is feminine, so 'mein' becomes 'meine'."),
+        ],
+    },
+]
+
+
 class Command(BaseCommand):
-    help = "Create the first demo lesson if it does not exist"
+    help = "Create the demo lessons (one sentence-correction lesson per language) if they do not exist"
 
     def handle(self, *args, **options):
-        lesson, created = Lesson.objects.get_or_create(
-            title="Talking about yesterday",
-            defaults={
-                "description": "Practise the past simple in a short conversation.",
-                "order": 1,
-                "is_published": True,
-            },
-        )
-        if not created and not lesson.is_published:
-            lesson.is_published = True
-            lesson.save(update_fields=["is_published"])
-
-        exercises = [
-            {
-                "prompt": "Correct this sentence: I go to the cinema yesterday.",
-                "expected_answer": "I went to the cinema yesterday.",
-                "explanation": "Use 'went', the past form of 'go', with yesterday.",
-                "order": 1,
-            },
-            {
-                "prompt": "Complete the sentence: We ___ dinner at home last night. (cook)",
-                "expected_answer": "We cooked dinner at home last night.",
-                "explanation": "For a regular verb, add -ed: cook becomes cooked.",
-                "order": 2,
-            },
-        ]
-        for data in exercises:
-            Exercise.objects.get_or_create(
-                lesson=lesson,
-                prompt=data["prompt"],
-                defaults=data,
+        for data in LESSONS:
+            lesson, _ = Lesson.objects.get_or_create(
+                title=data["title"],
+                defaults={
+                    "description": data["description"],
+                    "language": data["language"],
+                    "order": data["order"],
+                    "is_published": True,
+                },
             )
-        self.stdout.write(self.style.SUCCESS("Demo lesson is ready."))
-
+            changed = [field for field in ("language", "is_published") if getattr(lesson, field) != data.get(field, True)]
+            if changed:
+                lesson.language = data["language"]
+                lesson.is_published = True
+                lesson.save(update_fields=changed)
+            for order, (prompt, expected_answer, explanation) in enumerate(data["exercises"], start=1):
+                Exercise.objects.get_or_create(
+                    lesson=lesson,
+                    prompt=prompt,
+                    defaults={"expected_answer": expected_answer, "explanation": explanation, "order": order},
+                )
+        self.stdout.write(self.style.SUCCESS(f"{len(LESSONS)} demo lessons are ready."))

@@ -1,4 +1,7 @@
+from io import StringIO
+
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
@@ -27,4 +30,29 @@ class LessonTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         self.assertTrue(response.data["is_correct"])
         self.assertEqual(self.exercise.attempts.count(), 1)
+
+    def test_lessons_can_be_filtered_by_language(self):
+        Lesson.objects.create(title="Corrige la phrase", language="fr", is_published=True)
+        response = self.client.get("/api/lessons/?language=fr")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([lesson["title"] for lesson in response.data], ["Corrige la phrase"])
+        self.assertEqual(response.data[0]["language"], "fr")
+
+    def test_typographic_apostrophe_counts_as_correct(self):
+        lesson = Lesson.objects.create(title="Corrige la phrase", language="fr", is_published=True)
+        exercise = Exercise.objects.create(lesson=lesson, prompt="Je suis 20 ans.", expected_answer="J'ai 20 ans.")
+        response = self.client.post(
+            f"/api/lessons/{lesson.id}/answer/",
+            {"exercise_id": exercise.id, "answer": "J’ai 20 ans"},
+            format="json",
+        )
+        self.assertTrue(response.data["is_correct"])
+
+    def test_seed_creates_a_correction_lesson_per_language(self):
+        call_command("seed_demo", stdout=StringIO())
+        call_command("seed_demo", stdout=StringIO())
+        for code in ("en", "fr", "de"):
+            lessons = Lesson.objects.filter(language=code, description__startswith="Each sentence has one mistake")
+            self.assertEqual(lessons.count(), 1)
+            self.assertEqual(lessons.get().exercises.count(), 6)
 

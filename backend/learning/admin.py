@@ -10,8 +10,9 @@ class ExerciseInline(admin.TabularInline):
 
 @admin.register(Lesson)
 class LessonAdmin(admin.ModelAdmin):
-    list_display = ("title", "order", "is_published")
+    list_display = ("title", "language", "order", "is_published")
     list_editable = ("order", "is_published")
+    list_filter = ("language", "is_published")
     inlines = (ExerciseInline,)
 
 
