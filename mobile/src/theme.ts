@@ -165,6 +165,13 @@ export const styles = StyleSheet.create({
   captionBox: { position: 'absolute', left: 14, right: 14, bottom: 134, padding: 14, borderRadius: 16, backgroundColor: 'rgba(15,13,34,0.86)', gap: 6 },
   captionYou: { color: '#C9B8F2', fontSize: 14, fontWeight: '700' },
   captionMira: { color: '#FFF', fontSize: 19, lineHeight: 26, fontWeight: '700' },
+  modelChip: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' },
+  modelChipText: { color: '#C9B8F2', fontSize: 13, fontWeight: '800' },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  sheet: { maxHeight: '70%', padding: 22, gap: 10, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.cream },
+  sheetTitle: { color: colors.ink, fontSize: 22, fontWeight: '900' },
+  sheetList: { marginVertical: 4 },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 8, borderRadius: 16, backgroundColor: '#FFF', borderWidth: 2, borderColor: colors.border },
   memoryRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   reportLink: { color: colors.muted, textAlign: 'center', fontSize: 13, fontWeight: '700', textDecorationLine: 'underline', paddingVertical: 4 },
 });

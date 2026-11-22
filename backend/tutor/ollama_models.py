@@ -1,0 +1,68 @@
+"""Which local Ollama models the learner may pick as Mira's chat model.
+
+Only installed models small enough to run fully on the GPU are offered, so a call stays
+responsive. The limit is CHAT_MODEL_MAX_GB (default 5.5, for a 6 GB card).
+"""
+
+from time import monotonic
+
+import httpx
+from django.conf import settings
+
+CACHE_SECONDS = 30
+_cache: dict = {"at": 0.0, "models": None}
+
+
+def _installed() -> list[dict]:
+    response = httpx.get(f"{settings.OLLAMA_URL}/api/tags", timeout=5)
+    response.raise_for_status()
+    return response.json().get("models", [])
+
+
+def _capabilities(name: str) -> set[str]:
+    try:
+        response = httpx.post(f"{settings.OLLAMA_URL}/api/show", json={"model": name}, timeout=5)
+        response.raise_for_status()
+        return set(response.json().get("capabilities") or [])
+    except (httpx.HTTPError, ValueError):
+        return set()
+
+
+def suits_live_chat(name: str) -> bool:
+    """Can write replies, and does not reason at length first. Thinking models (such as the
+    current qwen3:4b) took about 60 s per reply here even with think=False."""
+    capabilities = _capabilities(name)
+    return "completion" in capabilities and "thinking" not in capabilities
+
+
+def chat_models() -> list[dict]:
+    """Installed chat-capable models that fit, smallest first; the default is always included."""
+    if _cache["models"] is not None and monotonic() - _cache["at"] < CACHE_SECONDS:
+        return _cache["models"]
+    limit = settings.CHAT_MODEL_MAX_GB * 1024**3
+    try:
+        installed = _installed()
+    except (httpx.HTTPError, ValueError):
+        installed = []
+    models = []
+    for item in installed:
+        details = item.get("details") or {}
+        family = str(details.get("family", ""))
+        if item.get("size", 0) > limit or not suits_live_chat(item["name"]):
+            continue
+        models.append({
+            "name": item["name"],
+            "size_gb": round(item.get("size", 0) / 1024**3, 1),
+            "parameters": details.get("parameter_size", ""),
+            "family": family,
+            "default": item["name"] == settings.OLLAMA_MODEL,
+        })
+    if not any(model["default"] for model in models):
+        models.append({"name": settings.OLLAMA_MODEL, "size_gb": None, "parameters": "", "family": "", "default": True})
+    models.sort(key=lambda model: (model["size_gb"] or 0, model["name"]))
+    _cache.update(at=monotonic(), models=models)
+    return models
+
+
+def is_chat_model(name: str) -> bool:
+    return any(model["name"] == name for model in chat_models())

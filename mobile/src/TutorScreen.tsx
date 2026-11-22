@@ -14,12 +14,14 @@ import { diffWords } from './textDiff';
 import { styles } from './theme';
 import { Flag } from './Flag';
 import { PracticeLanguage } from './languages';
+import { ModelPicker, modelLabel } from './ModelPicker';
 import { ScoreScreen } from './ScoreScreen';
-import { ChatMessage, ConversationFeedback, ConversationScore, FinishedConversation, VoiceReply } from './types';
+import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, FinishedConversation, VoiceReply } from './types';
 
 export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
 
 const SUBTITLES_KEY = 'callSubtitles';
+const MODEL_KEY = 'chatModel';
 
 /** Video call with Mira in the language chosen on the home screen. */
 export function TutorScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
@@ -42,10 +44,30 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [pendingReview, setPendingReview] = useState<Review>();
   const [error, setError] = useState('');
   const [subtitles, setSubtitles] = useState(false);
+  const [models, setModels] = useState<ChatModels>();
+  const [chosenModel, setChosenModel] = useState('');
+  const [lastModel, setLastModel] = useState('');
+  const [pickingModel, setPickingModel] = useState(false);
 
   useEffect(() => {
     SecureStore.getItemAsync(SUBTITLES_KEY).then((value) => setSubtitles(value === 'on')).catch(() => undefined);
-  }, []);
+    Promise.all([api<ChatModels>('/tutor/models/', {}, token), SecureStore.getItemAsync(MODEL_KEY).catch(() => null)])
+      .then(([available, saved]) => {
+        setModels(available);
+        // A saved pick that is no longer installed falls back to the default.
+        setChosenModel(available.models.some((model) => model.name === saved) ? saved! : available.default);
+      })
+      .catch(() => undefined);
+  }, [token]);
+
+  function pickModel(name: string) {
+    setChosenModel(name);
+    setPickingModel(false);
+    SecureStore.setItemAsync(MODEL_KEY, name).catch(() => undefined);
+  }
+
+  // The label names the model that wrote Mira's last reply; before that, the one picked.
+  const activeModel = lastModel || chosenModel;
 
   function toggleSubtitles() {
     const next = !subtitles;
@@ -91,12 +113,14 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       const form = new FormData();
       form.append('audio', new File(uri));
       form.append('language', language.code);
+      if (chosenModel) form.append('model', chosenModel);
       if (conversationId) form.append('conversation_id', String(conversationId));
       const result = await apiForm<VoiceReply>('/tutor/voice/', form, token);
       const updated: ChatMessage[] = [...messages, { role: 'user', content: result.transcript }];
       if (result.reply) updated.push({ role: 'assistant', content: result.reply });
       setConversationId(result.conversation_id);
       setTurnCount(result.turn_count);
+      if (result.provider === 'ollama') setLastModel(result.model);
       setMessages(updated);
       if (result.reply) voice.say(result.reply);
       if (result.completed && result.feedback) {
@@ -210,6 +234,25 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       </View>
 
       <View style={[styles.callPanel, { paddingBottom: insets.bottom + 18 }]}>
+        {activeModel ? (
+          <Pressable
+            accessibilityLabel={`Mira uses ${modelLabel(activeModel)}. Tap to change the model.`}
+            disabled={isRecording || processing || wrapping}
+            onPress={() => setPickingModel(true)}
+            style={styles.modelChip}
+          >
+            <Text style={styles.modelChipText}>
+              Model: {modelLabel(activeModel)}{chosenModel && chosenModel !== activeModel ? ` → ${modelLabel(chosenModel)} next` : ''}  ▾
+            </Text>
+          </Pressable>
+        ) : null}
+        <ModelPicker
+          visible={pickingModel}
+          models={models}
+          current={chosenModel}
+          onPick={pickModel}
+          onClose={() => setPickingModel(false)}
+        />
         {error ? <Text style={styles.callError}>{error}</Text> : null}
         {isRecording ? (
           <Pressable accessibilityLabel="Stop recording" onPress={stopAndSend} style={[styles.callButtonRing, styles.callButtonRingRecording]}>

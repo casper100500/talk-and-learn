@@ -114,6 +114,11 @@ def check_prompt(language: str) -> str:
     )
 
 
+def chat_model_for(conversation: Conversation) -> str:
+    """The model Mira uses in this call: the learner's pick, or the configured default."""
+    return conversation.chat_model or settings.OLLAMA_MODEL
+
+
 def normalize_text(text: str) -> str:
     """Lower-case words only: punctuation, quotes and spacing removed, typographic apostrophes unified."""
     text = unicodedata.normalize("NFC", str(text)).lower().replace("’", "'")
@@ -174,7 +179,9 @@ class OllamaTutor:
         options: dict | None = None,
         model: str | None = None,
     ) -> str:
-        payload = {"model": model or settings.OLLAMA_MODEL, "messages": messages, "stream": False}
+        # think=False: thinking models (qwen3) would otherwise reason for seconds before a
+        # one-line reply; models without thinking accept and ignore it.
+        payload = {"model": model or settings.OLLAMA_MODEL, "messages": messages, "stream": False, "think": False}
         if json_format:
             payload["format"] = "json"
         if options:
@@ -196,15 +203,16 @@ class OllamaTutor:
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if mode == "closing":
             messages.append({"role": "system", "content": closing_instruction(language.name)})
+        model = chat_model_for(conversation)
 
         try:
-            content = self._chat(messages, timeout=60).strip()
+            content = self._chat(messages, timeout=60, model=model).strip()
             if not content:
                 raise ValueError("Ollama returned an empty response")
             return TutorReply(
                 content=content,
                 provider="ollama",
-                model=settings.OLLAMA_MODEL,
+                model=model,
                 latency_ms=int((perf_counter() - started) * 1000),
                 success=True,
             )
@@ -217,7 +225,7 @@ class OllamaTutor:
                     "to continue the AI conversation."
                 ),
                 provider="fallback",
-                model=settings.OLLAMA_MODEL,
+                model=model,
                 latency_ms=int((perf_counter() - started) * 1000),
                 success=False,
                 error=str(exc),
@@ -244,6 +252,7 @@ class OllamaTutor:
                 timeout=30,
                 json_format=True,
                 options=STRICT,
+                model=chat_model_for(conversation),
             ))
             end = data["end"]
             if not isinstance(end, bool):
