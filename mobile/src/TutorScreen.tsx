@@ -33,6 +33,8 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [finishing, setFinishing] = useState(false);
   const voice = useMiraVoice(language, token);
   const speaking = voice.speaking;
+  // Waiting for Mira's audio to arrive looks like thinking, so her mouth only moves with real sound.
+  const thinking = processing || voice.preparing;
   const [review, setReview] = useState<Review>();
   const [error, setError] = useState('');
 
@@ -125,7 +127,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
-  const avatarState: MiraState = isRecording ? 'listening' : processing || finishing ? 'thinking' : speaking ? 'speaking' : 'idle';
+  const avatarState: MiraState = isRecording ? 'listening' : thinking || finishing ? 'thinking' : speaking ? 'speaking' : 'idle';
 
   return (
     <View style={styles.callPage}>
@@ -173,13 +175,13 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         ) : (
           <Pressable
             accessibilityLabel="Start recording"
-            disabled={processing || speaking || finishing}
+            disabled={thinking || speaking || finishing}
             onPress={startRecording}
-            style={[styles.callButtonRing, (processing || speaking || finishing) && styles.buttonMuted]}
+            style={[styles.callButtonRing, (thinking || speaking || finishing) && styles.buttonMuted]}
           >
             <View style={styles.callButton}>
-              {processing || finishing ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
-              <Text style={styles.callButtonText}>{finishing ? 'PREPARING REVIEW' : processing ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
+              {thinking || finishing ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
+              <Text style={styles.callButtonText}>{finishing ? 'PREPARING REVIEW' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
             </View>
           </Pressable>
         )}
