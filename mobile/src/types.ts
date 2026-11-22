@@ -83,7 +83,13 @@ export type Progress = {
   }[];
 };
 
-export type ExerciseKind = 'gap' | 'order' | 'choose';
+/** What the backend tells Mira before each reply (GET /tutor/memory/). */
+export type MiraMemory = {
+  notes: { conversation_id: number; language: string; completed_at: string; memory: string }[];
+  weak_points: { id: number; original: string; better: string }[];
+};
+
+export type ExerciseKind ='gap' | 'order' | 'choose';
 
 /** A tap-to-answer exercise built from a call mistake (or a lesson sentence). */
 export type PracticeExercise = {

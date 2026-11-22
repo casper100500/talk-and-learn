@@ -1,0 +1,57 @@
+"""What Mira remembers between calls.
+
+The model itself keeps nothing between requests. Before each reply the backend builds a
+short briefing from PostgreSQL: notes about the learner's last calls and the mistakes they
+have not mastered yet. Everything stays on this machine.
+"""
+
+from practice.models import MASTERED_AFTER, Mistake
+
+from .languages import get_language
+from .models import Conversation
+
+RECENT_CALLS = 3
+WEAK_POINTS = 3
+
+
+def recent_notes(user, exclude_id=None, limit=RECENT_CALLS) -> list[Conversation]:
+    """Notes from the learner's latest reviewed calls, in any language (facts carry over)."""
+    calls = Conversation.objects.filter(user=user, completed_at__isnull=False).exclude(memory="")
+    if exclude_id:
+        calls = calls.exclude(id=exclude_id)
+    return list(calls.order_by("-completed_at")[:limit])
+
+
+def weak_points(user, language, limit=WEAK_POINTS) -> list[Mistake]:
+    return list(
+        Mistake.objects.filter(user=user, language=language, times_correct__lt=MASTERED_AFTER)
+        .order_by("times_correct", "-created_at")[:limit]
+    )
+
+
+def build_briefing(user, language, exclude_id=None) -> str:
+    """Instructions added to Mira's system prompt; empty when there is nothing to remember."""
+    notes = recent_notes(user, exclude_id)
+    mistakes = weak_points(user, language)
+    if not notes and not mistakes:
+        return ""
+    parts = []
+    if notes:
+        lines = "\n".join(
+            f"- {call.completed_at:%d %b} ({get_language(call.language).name} call): {call.memory}" for call in notes
+        )
+        parts.append(
+            "What you remember from your earlier calls with this learner (newest first):\n"
+            f"{lines}\n"
+            "Use this like a friend would: you may ask a follow-up question about it when it fits, "
+            "but do not list it, and follow the learner's topic first."
+        )
+    if mistakes:
+        lines = "\n".join(f'- "{m.original}" should be "{m.better}"' for m in mistakes)
+        parts.append(
+            "Mistakes this learner still makes:\n"
+            f"{lines}\n"
+            "When it fits naturally, ask a question that lets them use these forms again. "
+            "Do not mention the list."
+        )
+    return "\n\n".join(parts)

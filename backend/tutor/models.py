@@ -15,6 +15,9 @@ class Conversation(models.Model):
     language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
     feedback = models.JSONField(default=dict, blank=True)
     score = models.JSONField(default=dict, blank=True)
+    # Short English note written after the call (topics, personal facts) so Mira can recall
+    # it in later calls. Empty until the call is reviewed, or after the learner clears it.
+    memory = models.TextField(blank=True)
 
     class Meta:
         ordering = ("-updated_at",)

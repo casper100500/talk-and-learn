@@ -9,6 +9,7 @@ import httpx
 from django.conf import settings
 
 from .languages import LANGUAGES, get_language
+from .memory import build_briefing
 from .models import Conversation
 
 
@@ -36,8 +37,8 @@ FAREWELL_MESSAGE = LANGUAGES["en"].farewell
 MAX_CORRECTIONS = 5
 
 
-def system_prompt(language: str) -> str:
-    return (
+def system_prompt(language: str, briefing: str = "") -> str:
+    prompt = (
         f"You are Mira, a friendly {language} tutor on a voice call. The learner is practising "
         f"{language} and chooses the topic, so follow their lead. Speak only in {language}. "
         "Your words are spoken aloud: reply in one to three short, simple sentences with no "
@@ -47,6 +48,16 @@ def system_prompt(language: str) -> str:
         "Correct only a clear grammar mistake, gently and at most once; never repeat a correction. "
         "Finish with a natural question that keeps the learner talking."
     )
+    return f"{prompt}\n\n{briefing}" if briefing else prompt
+
+
+MEMORY_PROMPT = (
+    "You write a memory note for a language tutor about the practice call below, so the tutor "
+    "can recall it next time. In English, at most two short sentences: the topics discussed and "
+    "any personal facts the learner shared (hobbies, work, family, plans, places, things they own). "
+    "Only include what the learner actually said; skip words that look like speech-recognition "
+    "errors. Do not judge their language level. Plain text only."
+)
 
 
 def closing_instruction(language: str) -> str:
@@ -180,7 +191,8 @@ class OllamaTutor:
         language = get_language(conversation.language)
         turns = list(conversation.turns.order_by("-created_at", "-id")[:12])
         turns.reverse()
-        messages = [{"role": "system", "content": system_prompt(language.name)}]
+        briefing = build_briefing(conversation.user, conversation.language, exclude_id=conversation.id)
+        messages = [{"role": "system", "content": system_prompt(language.name, briefing)}]
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if mode == "closing":
             messages.append({"role": "system", "content": closing_instruction(language.name)})
@@ -269,6 +281,25 @@ class OllamaTutor:
             return data.get("valid") is True
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return False
+
+    def remember(self, conversation: Conversation) -> str:
+        """A short note about the call for later calls; empty if Ollama is unavailable."""
+        turns = list(conversation.turns.order_by("created_at", "id"))
+        if not any(turn.role == "user" for turn in turns):
+            return ""
+        transcript = "\n".join(
+            f"{'Learner' if turn.role == 'user' else 'Tutor'}: {turn.content}" for turn in turns[-30:]
+        )
+        try:
+            note = self._chat(
+                [{"role": "system", "content": MEMORY_PROMPT}, {"role": "user", "content": transcript}],
+                timeout=REVIEW_TIMEOUT,
+                options={"temperature": 0.2, "num_predict": 90, "repeat_penalty": 1.15},
+                model=settings.OLLAMA_REVIEW_MODEL,
+            )
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            return ""
+        return " ".join(note.split())[:400]
 
     def review_line(self, language: str, line: str) -> dict | None:
         data = json.loads(self._chat(

@@ -77,7 +77,7 @@ export default function App() {
     if (screen === 'practice') {
       return <PracticeScreen token={token} language={language} onExit={home} onCall={() => setScreen('call')} />;
     }
-    if (screen === 'progress') return <ProgressScreen token={token} onExit={home} />;
+    if (screen === 'progress') return <ProgressScreen token={token} language={language} onExit={home} />;
     return <HomeScreen token={token} language={language} onOpen={setScreen} onChangeLanguage={() => setScreen('language')} />;
   }
 
