@@ -34,8 +34,10 @@ def streak_days(active_dates: set, today) -> int:
 
 
 def build_progress(user) -> dict:
+    """Results in the languages currently offered; data of a removed language stays stored but hidden."""
+    offered = list(LANGUAGES)
     calls = list(
-        Conversation.objects.filter(user=user, completed_at__isnull=False)
+        Conversation.objects.filter(user=user, completed_at__isnull=False, language__in=offered)
         .order_by("-completed_at")
         .values("id", "language", "completed_at", "score")
     )
@@ -50,7 +52,7 @@ def build_progress(user) -> dict:
             "is_correct": item["is_correct"],
             "created_at": item["created_at"],
         }
-        for item in Attempt.objects.filter(user=user).values(
+        for item in Attempt.objects.filter(user=user, exercise__lesson__language__in=offered).values(
             "id", "answer", "is_correct", "created_at",
             "exercise__prompt", "exercise__expected_answer", "exercise__lesson__language",
         )
@@ -65,12 +67,12 @@ def build_progress(user) -> dict:
             "is_correct": item["is_correct"],
             "created_at": item["created_at"],
         }
-        for item in PracticeAttempt.objects.filter(user=user).values(
+        for item in PracticeAttempt.objects.filter(user=user, language__in=offered).values(
             "id", "language", "prompt", "answer", "expected", "is_correct", "created_at",
         )
     ]
     attempts.sort(key=lambda item: item["created_at"], reverse=True)
-    mistakes = list(Mistake.objects.filter(user=user).values("language", "times_correct"))
+    mistakes = list(Mistake.objects.filter(user=user, language__in=offered).values("language", "times_correct"))
     scores = [call["score"]["overall"] for call in calls if call["score"].get("overall") is not None]
     correct = sum(1 for attempt in attempts if attempt["is_correct"])
 

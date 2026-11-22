@@ -13,7 +13,7 @@ const STATUS_INTERVAL_MS = 100;
 /**
  * Mira's voice for one call.
  * - 'device' languages use the phone's text-to-speech (good for English).
- * - 'server' languages stream a native neural voice from the backend (French, German),
+ * - 'server' languages stream a native neural voice from the backend (French),
  *   because phones without that voice installed read the text with an English accent.
  *
  * `preparing` covers the wait before any sound (server synthesis, download, buffering);

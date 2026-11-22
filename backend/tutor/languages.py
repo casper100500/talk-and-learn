@@ -35,18 +35,8 @@ LANGUAGES = {
             "c'est tout pour aujourd'hui", "on s'arrête là", "on arrête là", "bye",
         ),
     ),
-    "de": PracticeLanguage(
-        code="de",
-        name="German",
-        opening="Hallo! Wie geht es dir heute? Worüber möchtest du sprechen?",
-        farewell="Es war wirklich schön, mit dir zu sprechen. Bis zum nächsten Mal, tschüss!",
-        goodbye_phrases=(
-            "tschüss", "tschüs", "auf wiedersehen", "bis zum nächsten mal", "bis bald",
-            "ich muss gehen", "ich muss los", "das war's für heute", "das wars für heute",
-            "hören wir hier auf", "bye",
-        ),
-    ),
 }
+# Adding a language: see "Adding a language" in README.md for every place that needs an entry.
 DEFAULT_LANGUAGE = "en"
 LANGUAGE_CHOICES = [(code, language.name) for code, language in LANGUAGES.items()]
 

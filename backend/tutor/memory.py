@@ -16,6 +16,7 @@ WEAK_POINTS = 3
 
 def recent_notes(user, exclude_id=None, limit=RECENT_CALLS) -> list[Conversation]:
     """Notes from the learner's latest reviewed calls, in any language (facts carry over)."""
+    # Notes from a removed language still describe the learner, so they are kept.
     calls = Conversation.objects.filter(user=user, completed_at__isnull=False).exclude(memory="")
     if exclude_id:
         calls = calls.exclude(id=exclude_id)

@@ -1,5 +1,6 @@
 // Keep the openings in sync with backend/tutor/languages.py (the backend stores them as Mira's first turn).
-export type LanguageCode = 'en' | 'fr' | 'de';
+// Adding a language: see "Adding a language" in README.md.
+export type LanguageCode = 'en' | 'fr';
 
 export type PracticeLanguage = {
   code: LanguageCode;
@@ -27,13 +28,5 @@ export const LANGUAGES: PracticeLanguage[] = [
     speechLocale: 'fr-FR',
     voice: 'server',
     opening: "Salut ! Comment ça va aujourd'hui ? De quoi aimerais-tu parler ?",
-  },
-  {
-    code: 'de',
-    name: 'German',
-    nativeName: 'Deutsch',
-    speechLocale: 'de-DE',
-    voice: 'server',
-    opening: 'Hallo! Wie geht es dir heute? Worüber möchtest du sprechen?',
   },
 ];

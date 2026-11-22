@@ -30,12 +30,6 @@ CONFUSABLE = {
         ["avons", "avez", "ont", "sommes", "êtes", "sont"], ["parti", "partie", "partis", "parties"],
         ["allé", "allée", "allés", "allées"],
     ],
-    "de": [
-        ["der", "die", "das", "den", "dem", "des"], ["ein", "eine", "einen", "einem", "einer"],
-        ["mein", "meine", "meinen", "meinem", "meiner"], ["dein", "deine", "deinen", "deinem"],
-        ["mit", "zu", "bei", "nach", "von", "aus"], ["in", "an", "auf", "im", "am", "ins"],
-        ["bin", "bist", "ist", "habe", "hast", "hat"], ["sind", "seid", "haben", "habt"],
-    ],
 }
 
 _EDGE = re.compile(r"^[^\w']+|[^\w']+$")

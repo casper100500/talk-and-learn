@@ -138,9 +138,10 @@ class TutorTests(APITestCase):
         self.assertEqual(decision.provider, "fallback")
 
     def test_goodbye_phrases_match_whole_words(self):
-        phrases = LANGUAGES["de"].goodbye_phrases
-        self.assertTrue(says_goodbye("Nein danke, das war's für heute.", phrases))
-        self.assertFalse(says_goodbye("Ich möchte über Gewichtheben sprechen.", phrases))
+        phrases = LANGUAGES["fr"].goodbye_phrases
+        self.assertTrue(says_goodbye("Bon, c’est tout pour aujourd’hui, au revoir.", phrases))
+        self.assertFalse(says_goodbye("Je voudrais parler de la radio.", phrases))
+        self.assertFalse(says_goodbye("Hier je devais partir tôt.", phrases))
         self.assertFalse(says_goodbye("Let's talk about my hobby.", LANGUAGES["en"].goodbye_phrases))
         self.assertFalse(says_goodbye("I don't have enough time to see the results.", LANGUAGES["en"].goodbye_phrases))
 
@@ -249,13 +250,17 @@ class TutorLanguageAndSpeechTests(APITestCase):
 
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("speech offline"))
     def test_speech_reports_unavailable_service(self, _post):
-        response = self.client.get("/api/tutor/speech/", {"text": "Hallo", "language": "de"})
+        response = self.client.get("/api/tutor/speech/", {"text": "Salut", "language": "fr"})
         self.assertEqual(response.status_code, 503)
 
     def test_speech_requires_login(self):
         self.client.credentials()
-        response = self.client.get("/api/tutor/speech/", {"text": "Hallo", "language": "de"})
+        response = self.client.get("/api/tutor/speech/", {"text": "Salut", "language": "fr"})
         self.assertEqual(response.status_code, 401)
+
+    def test_removed_language_is_rejected(self):
+        response = self.client.get("/api/tutor/speech/", {"text": "Hallo", "language": "de"})
+        self.assertEqual(response.status_code, 400)
 
 class ScoringTests(TestCase):
     def test_score_uses_corrections_length_and_variety(self):
