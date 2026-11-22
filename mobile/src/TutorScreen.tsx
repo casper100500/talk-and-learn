@@ -28,7 +28,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: openingMessage }]);
   const [conversationId, setConversationId] = useState<number>();
   const [turnCount, setTurnCount] = useState(0);
-  const [maxTurns, setMaxTurns] = useState(5);
   const [processing, setProcessing] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const voice = useMiraVoice(language, token);
@@ -38,8 +37,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [review, setReview] = useState<Review>();
   // Review that opens once Mira has finished saying goodbye.
   const [pendingReview, setPendingReview] = useState<Review>();
-  // Mira asked "keep talking or stop?" and waits for the learner's answer.
-  const [awaitingDecision, setAwaitingDecision] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -86,9 +83,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       if (result.reply) updated.push({ role: 'assistant', content: result.reply });
       setConversationId(result.conversation_id);
       setTurnCount(result.turn_count);
-      setMaxTurns(result.max_turns);
       setMessages(updated);
-      setAwaitingDecision(result.check_in);
       if (result.reply) voice.say(result.reply);
       if (result.completed && result.feedback) {
         const finished = { feedback: result.feedback, score: result.score, messages: updated };
@@ -156,7 +151,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         <View style={styles.callScorePill}>
           <View style={styles.pillFlag}><Flag code={language.code} width={24} /></View>
           <BoltIcon />
-          <Text style={styles.callScoreText}>{turnCount} / {maxTurns}</Text>
+          <Text accessibilityLabel={`${turnCount} replies so far`} style={styles.callScoreText}>{turnCount}</Text>
         </View>
       </View>
 
@@ -166,7 +161,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       >
         {stage.height > 0 && <MiraAvatar state={avatarState} width={stage.width} height={stage.height} />}
         <View style={[styles.callCueSlot, { top: insets.top + 74 }]}>
-          <CallCue state={avatarState} seconds={seconds} finishing={finishing} awaitingDecision={awaitingDecision} />
+          <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
         </View>
         <View style={styles.hangUpSlot}>
           <Pressable
@@ -208,12 +203,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 }
 
 /** Wordless cue above Mira: sound waves while she talks, dots while she thinks, a timer while listening. */
-function CallCue({ state, seconds, finishing, awaitingDecision }: {
-  state: MiraState;
-  seconds: number;
-  finishing: boolean;
-  awaitingDecision: boolean;
-}) {
+function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: number; finishing: boolean }) {
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -228,11 +218,7 @@ function CallCue({ state, seconds, finishing, awaitingDecision }: {
   }, [pulse]);
 
   if (state === 'idle') {
-    return (
-      <View style={styles.callCue}>
-        <Text style={styles.callCueText}>{awaitingDecision ? 'Keep talking or say goodbye' : 'Your turn'}</Text>
-      </View>
-    );
+    return <View style={styles.callCue}><Text style={styles.callCueText}>Your turn</Text></View>;
   }
   if (state === 'listening') {
     return <View style={[styles.callCue, styles.callCueListening]}><View style={styles.recDot} /><Text style={styles.callCueText}>Listening · {seconds}s</Text></View>;

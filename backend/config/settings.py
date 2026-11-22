@@ -110,5 +110,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3-vl:4b-instruct-q4_K_M")
+# The end-of-call review is not real-time, so it may use a larger, slower model than the chat.
+OLLAMA_REVIEW_MODEL = os.getenv("OLLAMA_REVIEW_MODEL") or OLLAMA_MODEL
 SPEECH_URL = os.getenv("SPEECH_URL", "http://localhost:9000").rstrip("/")
 

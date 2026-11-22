@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -20,53 +21,6 @@ class TutorReply:
     error: str = ""
 
 
-OPENING_MESSAGE = LANGUAGES["en"].opening
-FAREWELL_MESSAGE = LANGUAGES["en"].farewell
-
-
-def system_prompt(language: str) -> str:
-    return (
-        f"You are Mira, a friendly {language} tutor on a voice call. The learner is practising "
-        f"{language} and chooses the topic, so follow their lead. Speak only in {language}. "
-        "Your words are spoken aloud: reply in one to three short, simple sentences with no "
-        "markdown, lists, or emoji. Correct an important mistake gently when it helps, one "
-        "point at a time, and finish with a natural question that keeps the learner talking."
-    )
-
-
-def closing_instruction(language: str) -> str:
-    return (
-        f"This is your last message of the call. In {language}, react briefly to what the "
-        "learner just said, then say warmly that you have to go and that it was nice talking "
-        "to them. Do not ask a question."
-    )
-
-
-def check_in_instruction(language: str, question: str) -> str:
-    return (
-        f"In {language}, react to what the learner just said in one short sentence, then ask "
-        f"whether they would like to keep talking or whether that is all for today, for example: "
-        f'"{question}" Ask only that question.'
-    )
-
-
-CONTINUE_INSTRUCTION = (
-    "The learner chose to keep talking. Continue the conversation naturally from their last "
-    "message, without mentioning the choice, and finish with a question."
-)
-
-DECISION_PROMPT = (
-    "You classify one answer from a language learner on a practice video call. The tutor just "
-    "asked whether they want to keep talking or stop for today. Return only JSON "
-    '{"end": true} if the learner clearly wants to stop now: they say goodbye, that is all, '
-    "enough, no thanks, that they have to go, or ask for their results or review. Return "
-    '{"end": false} for anything else: yes, continue, more questions, talking about the topic, '
-    "or an unclear answer."
-)
-
-REPLY_MODES = ("chat", "check_in", "continue", "closing")
-
-
 @dataclass(frozen=True)
 class EndDecision:
     end: bool
@@ -76,16 +30,126 @@ class EndDecision:
     error: str = ""
 
 
+OPENING_MESSAGE = LANGUAGES["en"].opening
+FAREWELL_MESSAGE = LANGUAGES["en"].farewell
+MAX_CORRECTIONS = 5
+
+
+def system_prompt(language: str) -> str:
+    return (
+        f"You are Mira, a friendly {language} tutor on a voice call. The learner is practising "
+        f"{language} and chooses the topic, so follow their lead. Speak only in {language}. "
+        "Your words are spoken aloud: reply in one to three short, simple sentences with no "
+        "markdown, lists, or emoji. The learner's words come from automatic speech recognition, "
+        "so names may be misspelled and a strange word is often a recognition error: assume the "
+        "most likely meaning and keep the conversation going instead of asking about that word. "
+        "Correct only a clear grammar mistake, gently and at most once; never repeat a correction. "
+        "Finish with a natural question that keeps the learner talking."
+    )
+
+
+def closing_instruction(language: str) -> str:
+    return (
+        f"The learner wants to end the call. In {language}, answer their goodbye warmly in one or "
+        "two short sentences, say it was nice talking, and say goodbye. Do not ask a question."
+    )
+
+
+END_PROMPT = (
+    "You read one message from a language learner on a practice video call with a tutor. "
+    'Return only JSON. Return {"end": true} only if in this message the learner clearly wants to '
+    "finish the call now: they say goodbye, say they have to go now, say it is enough for today, "
+    'or ask to end the call or see their results. Return {"end": false} for everything else, '
+    "including greetings, answers to questions, stories that mention leaving or going somewhere, "
+    "and unclear messages."
+)
+
+
+def line_review_prompt(language: str) -> str:
+    # One sentence per request: the small local model loops on long JSON answers but is
+    # reliable on short ones.
+    return (
+        f"You are a strict but fair {language} teacher. You get one sentence a learner said aloud; "
+        "it was written down by speech recognition, so ignore punctuation, capital letters and "
+        "repeated words, never change names of people, places, brands or radio stations, and ignore "
+        "a word that makes no sense (probably a recognition error). Decide whether the sentence has "
+        "a real grammar or vocabulary mistake (article or gender, preposition, verb form, agreement, "
+        f'word order, wrong word). Return only JSON: {{"mistake": false}} if it is acceptable spoken '
+        f'{language}, or {{"mistake": true, "better": the same sentence with only the mistake fixed, '
+        '"explanation": one short English sentence naming the words that changed}.'
+    )
+
+
+def summary_prompt(language: str) -> str:
+    return (
+        f"In one short, encouraging English sentence, sum up how this {language} learner did in "
+        "the conversation below. Mention the topic. Plain text only."
+    )
+
+
+def check_prompt(language: str) -> str:
+    return (
+        f"You are a strict {language} teacher checking a correction proposed by an assistant. "
+        "The learner's line comes from speech recognition, so punctuation and capital letters do "
+        'not matter. Return only JSON {"valid": true} if the learner\'s line really contains a '
+        f"mistake, the proposed line fixes it, the proposed line is correct, natural {language} "
+        "made of real words, and the explanation describes the change correctly. Otherwise "
+        'return {"valid": false}.'
+    )
+
+
+def normalize_text(text: str) -> str:
+    """Lower-case words only: punctuation, quotes and spacing removed, typographic apostrophes unified."""
+    text = unicodedata.normalize("NFC", str(text)).lower().replace("’", "'")
+    return " ".join(re.findall(r"\w+(?:'\w+)*", text))
+
+
 def says_goodbye(text: str, phrases: tuple[str, ...]) -> bool:
-    """Offline fallback: a whole-word goodbye phrase in the learner's answer means stop."""
-    normalized = " " + re.sub(r"[^\w']+", " ", text.lower().replace("’", "'")) + " "
-    return any(f" {phrase} " in normalized for phrase in phrases)
+    """Offline fallback: a whole-word goodbye phrase in the learner's message means stop."""
+    padded = f" {normalize_text(text)} "
+    return any(f" {normalize_text(phrase)} " in padded for phrase in phrases)
+
+
+MIN_REVIEW_WORDS = 3
+REVIEW_TIMEOUT = 120  # per request; a larger review model may run partly on the CPU
+# Short answers keep the small model from looping; JSON checks stay deterministic.
+STRICT = {"temperature": 0, "num_predict": 160, "repeat_penalty": 1.15}
+
+
+def line_correction(line: str, data: dict) -> dict | None:
+    """The model's verdict on one line as a correction, or None when nothing real changed."""
+    if not isinstance(data, dict) or data.get("mistake") is not True:
+        return None
+    better = str(data.get("better") or "").strip()
+    explanation = str(data.get("explanation") or "").strip()
+    if not better or normalize_text(better) == normalize_text(line):
+        return None
+    if explanation.lower().startswith(("no mistake", "no correction", "this is correct")):
+        return None
+    return {"original": line.strip(), "better": better, "explanation": explanation}
 
 
 class OllamaTutor:
+    def _chat(
+        self,
+        messages: list[dict],
+        timeout: int,
+        json_format: bool = False,
+        options: dict | None = None,
+        model: str | None = None,
+    ) -> str:
+        payload = {"model": model or settings.OLLAMA_MODEL, "messages": messages, "stream": False}
+        if json_format:
+            payload["format"] = "json"
+        if options:
+            payload["options"] = options
+        response = httpx.post(f"{settings.OLLAMA_URL}/api/chat", json=payload, timeout=timeout)
+        response.raise_for_status()
+        return response.json()["message"]["content"]
+
     def reply(self, conversation: Conversation, mode: str = "chat") -> TutorReply:
-        """Mira's next line. mode: chat, check_in (ask to continue), continue, or closing (goodbye)."""
-        if mode not in REPLY_MODES:
+        """Mira's next line. mode: chat, or closing (answer the learner's goodbye)."""
+        if mode not in ("chat", "closing"):
             raise ValueError(f"Unknown reply mode: {mode}")
         started = perf_counter()
         language = get_language(conversation.language)
@@ -95,23 +159,9 @@ class OllamaTutor:
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if mode == "closing":
             messages.append({"role": "system", "content": closing_instruction(language.name)})
-        elif mode == "check_in":
-            messages.append({"role": "system", "content": check_in_instruction(language.name, language.check_in)})
-        elif mode == "continue":
-            messages.append({"role": "system", "content": CONTINUE_INSTRUCTION})
 
         try:
-            response = httpx.post(
-                f"{settings.OLLAMA_URL}/api/chat",
-                json={
-                    "model": settings.OLLAMA_MODEL,
-                    "messages": messages,
-                    "stream": False,
-                },
-                timeout=60,
-            )
-            response.raise_for_status()
-            content = response.json()["message"]["content"].strip()
+            content = self._chat(messages, timeout=60).strip()
             if not content:
                 raise ValueError("Ollama returned an empty response")
             return TutorReply(
@@ -123,9 +173,8 @@ class OllamaTutor:
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             last_message = turns[-1].content if turns else ""
-            fixed_lines = {"closing": language.farewell, "check_in": language.check_in}
             return TutorReply(
-                content=fixed_lines.get(mode) or (
+                content=language.farewell if mode == "closing" else (
                     "The local tutor is offline, but your message was saved. "
                     f'You wrote: “{last_message}” Start Ollama and send another message '
                     "to continue the AI conversation."
@@ -137,85 +186,128 @@ class OllamaTutor:
                 error=str(exc),
             )
 
-    def wants_to_end(self, conversation: Conversation, answer: str) -> EndDecision:
-        """Did the learner answer Mira's "continue or stop?" with a clear wish to stop?
+    def wants_to_end(self, conversation: Conversation, message: str) -> EndDecision:
+        """Does the learner's latest message say they want to finish the call now?
 
-        Ollama decides; unclear answers continue. Offline, a goodbye-phrase list decides.
+        Ollama decides with Mira's previous line as context; unclear messages continue.
+        Offline, a short list of unambiguous goodbye phrases decides.
         """
         started = perf_counter()
         language = get_language(conversation.language)
-        question = (
+        previous = (
             conversation.turns.filter(role="assistant").order_by("-created_at", "-id")
-            .values_list("content", flat=True).first() or language.check_in
+            .values_list("content", flat=True).first() or ""
         )
         try:
-            response = httpx.post(
-                f"{settings.OLLAMA_URL}/api/chat",
-                json={
-                    "model": settings.OLLAMA_MODEL,
-                    "messages": [
-                        {"role": "system", "content": DECISION_PROMPT},
-                        {"role": "user", "content": f"Tutor asked: {question}\nLearner answered in {language.name}: {answer}"},
-                    ],
-                    "format": "json",
-                    "stream": False,
-                    "options": {"temperature": 0},
-                },
+            data = json.loads(self._chat(
+                [
+                    {"role": "system", "content": END_PROMPT},
+                    {"role": "user", "content": f"Tutor said: {previous}\nLearner said in {language.name}: {message}"},
+                ],
                 timeout=30,
-            )
-            response.raise_for_status()
-            data = json.loads(response.json()["message"]["content"])
+                json_format=True,
+                options=STRICT,
+            ))
             end = data["end"]
             if not isinstance(end, bool):
                 raise ValueError(f"Unexpected decision: {end!r}")
             return EndDecision(end=end, provider="ollama", latency_ms=int((perf_counter() - started) * 1000), success=True)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return EndDecision(
-                end=says_goodbye(answer, language.goodbye_phrases),
+                end=says_goodbye(message, language.goodbye_phrases),
                 provider="fallback",
                 latency_ms=int((perf_counter() - started) * 1000),
                 success=False,
                 error=str(exc),
             )
 
+    def correction_holds(self, language: str, item: dict) -> bool:
+        """Second opinion on one correction. Unconfirmed corrections are dropped: showing the
+        learner a wrong "fix" is worse than missing a mistake."""
+        try:
+            data = json.loads(self._chat(
+                [
+                    {"role": "system", "content": check_prompt(language)},
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Learner said: {item['original']}\nProposed: {item['better']}\n"
+                            f"Explanation: {item['explanation']}"
+                        ),
+                    },
+                ],
+                timeout=REVIEW_TIMEOUT,
+                json_format=True,
+                options=STRICT,
+                model=settings.OLLAMA_REVIEW_MODEL,
+            ))
+            return data.get("valid") is True
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            return False
+
+    def review_line(self, language: str, line: str) -> dict | None:
+        data = json.loads(self._chat(
+            [{"role": "system", "content": line_review_prompt(language)}, {"role": "user", "content": line}],
+            timeout=REVIEW_TIMEOUT,
+            json_format=True,
+            options=STRICT,
+            model=settings.OLLAMA_REVIEW_MODEL,
+        ))
+        item = line_correction(line, data)
+        return item if item and self.correction_holds(language, item) else None
+
     def feedback(self, conversation: Conversation) -> dict:
+        """Review each learner line separately, double-check every correction, then summarise.
+
+        reviewed is False only when Ollama could not be reached at all, so accuracy is not scored.
+        """
         language = get_language(conversation.language).name
         learner_lines = [
             turn.content
-            for turn in conversation.turns.filter(role="user").order_by("created_at")
+            for turn in conversation.turns.filter(role="user").order_by("created_at", "id")
         ]
-        prompt = (
-            f"Review this {language} learner conversation. Return only valid JSON with keys "
-            '"summary" (one encouraging sentence in English) and "corrections" (an array of at '
-            'most five objects with "original" (the learner\'s words), "better" (a corrected '
-            f'version in {language}), and "explanation" (one short sentence in English)). '
-            "Only include real mistakes. Do not use markdown.\n\n"
-            + "\n".join(f"Learner: {line}" for line in learner_lines)
-        )
+        corrections, answered = [], 0
+        for line in learner_lines:
+            if len(corrections) >= MAX_CORRECTIONS:
+                break
+            if len(normalize_text(line).split()) < MIN_REVIEW_WORDS:
+                continue
+            try:
+                item = self.review_line(language, line)
+                answered += 1
+            except httpx.ConnectError:
+                break  # Ollama is offline: do not wait on every line.
+            except (httpx.HTTPError, KeyError, TypeError, ValueError):
+                continue  # one unusable answer should not cost the whole review
+            if item:
+                corrections.append(item)
+
+        summary = ""
         try:
-            response = httpx.post(
-                f"{settings.OLLAMA_URL}/api/chat",
-                json={
-                    "model": settings.OLLAMA_MODEL,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "format": "json",
-                    "stream": False,
-                },
-                timeout=90,
-            )
-            response.raise_for_status()
-            data = json.loads(response.json()["message"]["content"])
-            return {
-                "summary": str(data.get("summary", "Good work completing the conversation.")),
-                "corrections": list(data.get("corrections", []))[:5],
-                "reviewed": True,
-            }
+            summary = self._chat(
+                [
+                    {"role": "system", "content": summary_prompt(language)},
+                    {"role": "user", "content": "\n".join(f"Learner: {line}" for line in learner_lines)},
+                ],
+                timeout=REVIEW_TIMEOUT,
+                options={"temperature": 0.3, "num_predict": 70, "repeat_penalty": 1.15},
+                model=settings.OLLAMA_REVIEW_MODEL,
+            ).strip()
+            answered += 1
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            pass
+
+        if not answered:
             return {
                 "summary": "Conversation completed. Start Ollama to generate detailed corrections.",
                 "corrections": [],
                 "reviewed": False,
             }
+        return {
+            "summary": summary or "Good work completing the conversation.",
+            "corrections": corrections,
+            "reviewed": True,
+        }
 
 
 class SpeechSynthesizer:

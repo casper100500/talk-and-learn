@@ -15,10 +15,6 @@ class Conversation(models.Model):
     language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
     feedback = models.JSONField(default=dict, blank=True)
     score = models.JSONField(default=dict, blank=True)
-    # Learner replies before Mira asks whether to continue; grows by a round each time they do.
-    max_turns = models.PositiveSmallIntegerField(default=5)
-    # True after Mira asked "continue or stop?" until the learner's answer is decided.
-    awaiting_decision = models.BooleanField(default=False)
 
     class Meta:
         ordering = ("-updated_at",)
@@ -44,8 +40,8 @@ class ConversationTurn(models.Model):
 class ModelRun(models.Model):
     class Purpose(models.TextChoices):
         REPLY = "reply", "Reply"
-        CHECK_IN = "check_in", "Continue question"
-        DECISION = "decision", "Continue or stop decision"
+        CHECK_IN = "check_in", "Continue question (older calls)"
+        DECISION = "decision", "End-of-call check"
         FAREWELL = "farewell", "Farewell"
 
     conversation = models.ForeignKey(Conversation, related_name="model_runs", on_delete=models.CASCADE)

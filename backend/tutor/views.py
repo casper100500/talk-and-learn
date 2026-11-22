@@ -16,8 +16,6 @@ from .scoring import score_conversation
 from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber
 
 
-TURNS_PER_ROUND = 5
-
 
 def get_or_create_conversation(user, data):
     if conversation_id := data.get("conversation_id"):
@@ -70,10 +68,9 @@ def save_mira_line(conversation, tutor, mode, purpose):
 def add_tutor_turn(conversation, message, tutor):
     """Save the learner's turn and Mira's answer.
 
-    A call runs in rounds of TURNS_PER_ROUND learner replies. On the last reply of a round
-    Mira reacts and asks whether to keep talking. The LLM reads the learner's answer: a
-    clear wish to stop gets a spoken goodbye and the review; anything else continues the
-    conversation for another round.
+    The call has no fixed length. Each learner message is first checked for a wish to end
+    the call ("it was nice talking, I have to go"); then Mira answers the goodbye and the
+    review follows. Otherwise she simply replies and the conversation goes on.
     """
     ConversationTurn.objects.create(
         conversation=conversation,
@@ -81,67 +78,34 @@ def add_tutor_turn(conversation, message, tutor):
         content=message,
     )
     turn_count = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
-    result = {
-        "conversation_id": conversation.id,
-        "reply": "",
-        "provider": "none",
-        "model": "",
-        "latency_ms": 0,
-        "turn_count": turn_count,
-        "max_turns": conversation.max_turns,
-        "check_in": False,
-        "decision": None,
-        "completed": False,
-        "feedback": None,
-        "score": None,
-    }
 
-    mode, purpose = "chat", ModelRun.Purpose.REPLY
-    if conversation.awaiting_decision:
-        decision = tutor.wants_to_end(conversation, message)
-        ModelRun.objects.create(
-            conversation=conversation,
-            purpose=ModelRun.Purpose.DECISION,
-            provider=decision.provider,
-            model=settings.OLLAMA_MODEL,
-            latency_ms=decision.latency_ms,
-            success=decision.success,
-            error=decision.error,
-        )
-        conversation.awaiting_decision = False
-        if decision.end:
-            conversation.save(update_fields=("awaiting_decision", "updated_at"))
-            reply = save_mira_line(conversation, tutor, "closing", ModelRun.Purpose.FAREWELL)
-            complete_conversation(conversation, tutor)
-            result.update(
-                reply=reply.content,
-                provider=reply.provider,
-                model=reply.model,
-                latency_ms=reply.latency_ms,
-                decision="end",
-                completed=True,
-                feedback=conversation.feedback,
-                score=conversation.score,
-            )
-            return result
-        conversation.max_turns = turn_count + TURNS_PER_ROUND
-        conversation.save(update_fields=("awaiting_decision", "max_turns", "updated_at"))
-        mode, result["decision"] = "continue", "continue"
-    elif turn_count >= conversation.max_turns:
-        mode, purpose = "check_in", ModelRun.Purpose.CHECK_IN
-        conversation.awaiting_decision = True
-        conversation.save(update_fields=("awaiting_decision", "updated_at"))
-        result["check_in"] = True
-
-    reply = save_mira_line(conversation, tutor, mode, purpose)
-    result.update(
-        reply=reply.content,
-        provider=reply.provider,
-        model=reply.model,
-        latency_ms=reply.latency_ms,
-        max_turns=conversation.max_turns,
+    decision = tutor.wants_to_end(conversation, message)
+    ModelRun.objects.create(
+        conversation=conversation,
+        purpose=ModelRun.Purpose.DECISION,
+        provider=decision.provider,
+        model=settings.OLLAMA_MODEL,
+        latency_ms=decision.latency_ms,
+        success=decision.success,
+        error=decision.error,
     )
-    return result
+    if decision.end:
+        reply = save_mira_line(conversation, tutor, "closing", ModelRun.Purpose.FAREWELL)
+        complete_conversation(conversation, tutor)
+    else:
+        reply = save_mira_line(conversation, tutor, "chat", ModelRun.Purpose.REPLY)
+
+    return {
+        "conversation_id": conversation.id,
+        "reply": reply.content,
+        "provider": reply.provider,
+        "model": reply.model,
+        "latency_ms": reply.latency_ms,
+        "turn_count": turn_count,
+        "completed": decision.end,
+        "feedback": conversation.feedback if decision.end else None,
+        "score": conversation.score if decision.end else None,
+    }
 
 
 class TutorMessageView(APIView):
