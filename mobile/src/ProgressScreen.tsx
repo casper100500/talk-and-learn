@@ -1,14 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from './api';
 import { Flag } from './Flag';
-import { LanguageCode, LANGUAGES } from './languages';
+import { LanguageCode, LANGUAGES, PracticeLanguage } from './languages';
 import { styles } from './theme';
 import { Review, ReviewScreen } from './TutorScreen';
-import { FinishedConversation, Progress } from './types';
+import { FinishedConversation, MiraMemory, Progress } from './types';
 
 function flagCode(code: string): LanguageCode {
   return LANGUAGES.find((language) => language.code === code)?.code ?? 'en';
@@ -43,8 +43,63 @@ function Meter({ label, value, detail }: { label: string; value: number | null; 
   );
 }
 
+/** The notes and weak points the backend gives Mira before each reply, with a way to clear the notes. */
+function MemoryCard({ token, language }: { token: string; language: PracticeLanguage }) {
+  const [memory, setMemory] = useState<MiraMemory>();
+
+  useEffect(() => {
+    api<MiraMemory>(`/tutor/memory/?language=${language.code}`, {}, token).then(setMemory).catch(() => undefined);
+  }, [language.code, token]);
+
+  function forget() {
+    Alert.alert('Forget the call notes?', 'Mira will no longer remember what you talked about. Your calls, scores and saved mistakes stay.', [
+      { text: 'Keep', style: 'cancel' },
+      {
+        text: 'Forget',
+        style: 'destructive',
+        onPress: () => {
+          api('/tutor/memory/', { method: 'DELETE' }, token)
+            .then(() => setMemory((current) => (current ? { ...current, notes: [] } : current)))
+            .catch(() => undefined);
+        },
+      },
+    ]);
+  }
+
+  if (!memory) return null;
+  return (
+    <View style={styles.scoreBarCard}>
+      <View style={styles.headerRow}>
+        <Text style={styles.cardTitle}>What Mira remembers</Text>
+        {memory.notes.length > 0 && (
+          <Pressable accessibilityLabel="Forget the call notes" onPress={forget}>
+            <Text style={styles.reportLink}>Forget</Text>
+          </Pressable>
+        )}
+      </View>
+      {memory.notes.length === 0 && memory.weak_points.length === 0 && (
+        <Text style={styles.cardText}>Nothing yet. After your next call Mira will remember its topics.</Text>
+      )}
+      {memory.notes.map((note) => (
+        <View key={note.conversation_id} style={styles.memoryRow}>
+          <View style={styles.flagFrame}><Flag code={flagCode(note.language)} width={22} /></View>
+          <Text style={[styles.cardText, styles.flex]}>{note.memory}</Text>
+        </View>
+      ))}
+      {memory.weak_points.length > 0 && (
+        <>
+          <Text style={styles.correctionCaption}>SHE WILL HELP YOU PRACTISE ({language.name.toUpperCase()})</Text>
+          {memory.weak_points.map((point) => (
+            <Text key={point.id} style={styles.cardText}>• {point.better}</Text>
+          ))}
+        </>
+      )}
+    </View>
+  );
+}
+
 /** Results dashboard: finished calls with their scores, sentence accuracy, and a per-language summary. */
-export function ProgressScreen({ token, onExit }: { token: string; onExit: () => void }) {
+export function ProgressScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
   const insets = useSafeAreaInsets();
   const [progress, setProgress] = useState<Progress>();
   const [review, setReview] = useState<Review>();
@@ -90,6 +145,8 @@ export function ProgressScreen({ token, onExit }: { token: string; onExit: () =>
             <StatTile value={progress.sentences.answered} label="Answers" />
             <StatTile value={progress.streak_days} label="Day streak" />
           </View>
+
+          <MemoryCard token={token} language={language} />
 
           <Text style={styles.sectionTitle}>Video calls</Text>
           <Meter

@@ -13,6 +13,7 @@ from practice.services import record_call_mistakes
 from .models import Conversation, ConversationTurn, ModelRun
 from .serializers import TutorMessageSerializer, TutorSpeechSerializer, TutorVoiceSerializer
 from .languages import get_language
+from .memory import recent_notes, weak_points
 from .scoring import score_conversation
 from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber
 
@@ -47,6 +48,9 @@ def complete_conversation(conversation, tutor):
         conversation.save(update_fields=("feedback", "score", "completed_at", "updated_at"))
         if conversation.feedback.get("reviewed"):
             record_call_mistakes(conversation)
+        conversation.memory = tutor.remember(conversation)
+        if conversation.memory:
+            conversation.save(update_fields=("memory", "updated_at"))
 
 
 def save_mira_line(conversation, tutor, mode, purpose):
@@ -180,6 +184,32 @@ class TutorConversationView(APIView):
             Conversation, id=conversation_id, user=request.user, completed_at__isnull=False
         )
         return Response(review_payload(conversation))
+
+
+class TutorMemoryView(APIView):
+    """GET: what Mira will be briefed with before the next call. DELETE: forget the call notes."""
+
+    def get(self, request):
+        language = get_language(request.query_params.get("language"))
+        return Response({
+            "notes": [
+                {
+                    "conversation_id": call.id,
+                    "language": call.language,
+                    "completed_at": call.completed_at,
+                    "memory": call.memory,
+                }
+                for call in recent_notes(request.user)
+            ],
+            "weak_points": [
+                {"id": mistake.id, "original": mistake.original, "better": mistake.better}
+                for mistake in weak_points(request.user, language.code)
+            ],
+        })
+
+    def delete(self, request):
+        forgotten = Conversation.objects.filter(user=request.user).exclude(memory="").update(memory="")
+        return Response({"forgotten": forgotten})
 
 
 class TutorSpeechView(APIView):

@@ -1,9 +1,17 @@
 from django.urls import path
 
-from .views import TutorConversationView, TutorFinishView, TutorMessageView, TutorSpeechView, TutorVoiceView
+from .views import (
+    TutorConversationView,
+    TutorFinishView,
+    TutorMemoryView,
+    TutorMessageView,
+    TutorSpeechView,
+    TutorVoiceView,
+)
 
 
 urlpatterns = [
+    path("memory/", TutorMemoryView.as_view(), name="tutor-memory"),
     path("messages/", TutorMessageView.as_view(), name="tutor-message"),
     path("voice/", TutorVoiceView.as_view(), name="tutor-voice"),
     path("speech/", TutorSpeechView.as_view(), name="tutor-speech"),

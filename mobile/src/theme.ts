@@ -157,6 +157,7 @@ export const styles = StyleSheet.create({
   optionSelected: { borderColor: colors.purple, backgroundColor: colors.purpleSoft },
   optionRight: { borderColor: colors.green, backgroundColor: '#E7F5EF' },
   optionWrong: { borderColor: '#B3261E', backgroundColor: '#FDE3E1' },
+  memoryRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   reportLink: { color: colors.muted, textAlign: 'center', fontSize: 13, fontWeight: '700', textDecorationLine: 'underline', paddingVertical: 4 },
 });
 
