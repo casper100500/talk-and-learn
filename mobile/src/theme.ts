@@ -163,6 +163,7 @@ export const styles = StyleSheet.create({
   ccButtonText: { color: '#FFF', fontSize: 15, fontWeight: '900', letterSpacing: 1 },
   ccButtonTextOn: { color: '#2C2360' },
   captionBox: { position: 'absolute', left: 14, right: 14, bottom: 134, padding: 14, borderRadius: 16, backgroundColor: 'rgba(15,13,34,0.86)', gap: 6 },
+  captionScroll: { flexGrow: 0 },
   captionYou: { color: '#C9B8F2', fontSize: 14, fontWeight: '700' },
   captionMira: { color: '#FFF', fontSize: 19, lineHeight: 26, fontWeight: '700' },
   modelChip: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' },
