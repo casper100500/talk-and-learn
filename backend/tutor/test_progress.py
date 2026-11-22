@@ -22,11 +22,13 @@ class ProgressTests(APITestCase):
         now = timezone.now()
         Conversation.objects.create(user=self.user, language="fr", completed_at=now, score={"overall": 80, "label": "Great job"})
         Conversation.objects.create(user=self.user, language="fr", completed_at=now, score={"overall": 60, "label": "Good"})
-        Conversation.objects.create(user=self.user, language="de")  # left without a review: not counted
-        lesson = Lesson.objects.create(title="Korrigiere den Satz", language="de", is_published=True)
-        exercise = Exercise.objects.create(lesson=lesson, prompt="Ich fahre mit der Bus.", expected_answer="Ich fahre mit dem Bus.")
-        Attempt.objects.create(user=self.user, exercise=exercise, answer="Ich fahre mit dem Bus.", is_correct=True)
-        Attempt.objects.create(user=self.user, exercise=exercise, answer="Ich fahre mit den Bus.", is_correct=False)
+        Conversation.objects.create(user=self.user, language="en")  # left without a review: not counted
+        # A call in a language that is no longer offered stays stored but is not shown.
+        Conversation.objects.create(user=self.user, language="de", completed_at=now, score={"overall": 10})
+        lesson = Lesson.objects.create(title="Everyday mistakes", language="en", is_published=True)
+        exercise = Exercise.objects.create(lesson=lesson, prompt="She don't like coffee.", expected_answer="She doesn't like coffee.")
+        Attempt.objects.create(user=self.user, exercise=exercise, answer="She doesn't like coffee.", is_correct=True)
+        Attempt.objects.create(user=self.user, exercise=exercise, answer="She don't like coffee.", is_correct=False)
 
         response = self.client.get("/api/progress/")
 
@@ -40,8 +42,9 @@ class ProgressTests(APITestCase):
         self.assertEqual(data["streak_days"], 1)
         by_code = {item["code"]: item for item in data["languages"]}
         self.assertEqual(by_code["fr"]["calls"], 2)
-        self.assertEqual(by_code["de"]["sentences"], 2)
+        self.assertEqual(by_code["en"]["sentences"], 2)
         self.assertIsNone(by_code["en"]["average_score"])
+        self.assertEqual(sorted(by_code), ["en", "fr"])
 
     def test_finished_call_review_can_be_reopened(self):
         call = Conversation.objects.create(user=self.user, completed_at=timezone.now(), feedback={"summary": "Nice."})

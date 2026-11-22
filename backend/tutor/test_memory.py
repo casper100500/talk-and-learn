@@ -29,15 +29,15 @@ class MemoryTests(APITestCase):
     def test_briefing_has_recent_notes_and_weak_points(self):
         self.finished_call("fr", "Talked about Chérie FM; listens in the morning.", 3)
         self.finished_call("en", "Owns a Hyundai and a VW Transporter; sold a Renault.", 1)
-        self.finished_call("de", "", 0)  # no note: not included
+        self.finished_call("fr", "", 0)  # no note: not included
         save_mistake(self.user, "fr", "Tu as passé ton journée ?", "Tu as passé ta journée ?")
-        save_mistake(self.user, "de", "Das ist mein Schwester.", "Das ist meine Schwester.")  # other language
+        save_mistake(self.user, "en", "She don't like coffee.", "She doesn't like coffee.")  # other language
 
         briefing = build_briefing(self.user, "fr")
 
         self.assertLess(briefing.index("Hyundai"), briefing.index("Chérie FM"))  # newest first, any language
         self.assertIn('"Tu as passé ton journée ?" should be "Tu as passé ta journée ?"', briefing)
-        self.assertNotIn("Schwester", briefing)
+        self.assertNotIn("coffee", briefing)
 
     def test_no_briefing_for_a_new_learner(self):
         self.assertEqual(build_briefing(self.user, "en"), "")

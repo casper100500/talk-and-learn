@@ -14,15 +14,6 @@ export function Flag({ code, width = 64 }: { code: LanguageCode; width?: number 
       </Svg>
     );
   }
-  if (code === 'de') {
-    return (
-      <Svg width={width} height={height} viewBox="0 0 5 3">
-        <Rect width="5" height="1" fill="#000000" />
-        <Rect y="1" width="5" height="1" fill="#DD0000" />
-        <Rect y="2" width="5" height="1" fill="#FFCE00" />
-      </Svg>
-    );
-  }
   // United Kingdom (Union Jack, 2:1 artwork filling the 3:2 frame)
   return (
     <Svg width={width} height={height} viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice">

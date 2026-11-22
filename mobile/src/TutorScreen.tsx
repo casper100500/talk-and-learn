@@ -1,5 +1,6 @@
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { File } from 'expo-file-system';
+import * as SecureStore from 'expo-secure-store';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Text, View } from 'react-native';
@@ -17,6 +18,8 @@ import { ScoreScreen } from './ScoreScreen';
 import { ChatMessage, ConversationFeedback, ConversationScore, FinishedConversation, VoiceReply } from './types';
 
 export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
+
+const SUBTITLES_KEY = 'callSubtitles';
 
 /** Video call with Mira in the language chosen on the home screen. */
 export function TutorScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
@@ -38,6 +41,17 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   // Review that opens once Mira has finished saying goodbye.
   const [pendingReview, setPendingReview] = useState<Review>();
   const [error, setError] = useState('');
+  const [subtitles, setSubtitles] = useState(false);
+
+  useEffect(() => {
+    SecureStore.getItemAsync(SUBTITLES_KEY).then((value) => setSubtitles(value === 'on')).catch(() => undefined);
+  }, []);
+
+  function toggleSubtitles() {
+    const next = !subtitles;
+    setSubtitles(next);
+    SecureStore.setItemAsync(SUBTITLES_KEY, next ? 'on' : 'off').catch(() => undefined);
+  }
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true }).catch(() => undefined);
@@ -139,6 +153,10 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
   const wrapping = finishing || !!pendingReview;
+  // Subtitles: Mira's latest line, and what speech recognition heard from the learner before it.
+  const lastMiraIndex = messages.map((message) => message.role).lastIndexOf('assistant');
+  const miraLine = lastMiraIndex >= 0 ? messages[lastMiraIndex]!.content : '';
+  const youLine = lastMiraIndex > 0 && messages[lastMiraIndex - 1]!.role === 'user' ? messages[lastMiraIndex - 1]!.content : '';
   const avatarState: MiraState = isRecording ? 'listening' : thinking || finishing ? 'thinking' : speaking ? 'speaking' : 'idle';
 
   return (
@@ -148,10 +166,20 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         <Pressable accessibilityLabel="Leave call without review" onPress={confirmLeave} disabled={finishing} style={styles.callCloseButton}>
           <CloseIcon />
         </Pressable>
-        <View style={styles.callScorePill}>
-          <View style={styles.pillFlag}><Flag code={language.code} width={24} /></View>
-          <BoltIcon />
-          <Text accessibilityLabel={`${turnCount} replies so far`} style={styles.callScoreText}>{turnCount}</Text>
+        <View style={styles.callTopRight}>
+          <Pressable
+            accessibilityLabel={subtitles ? 'Hide subtitles' : 'Show subtitles'}
+            accessibilityState={{ selected: subtitles }}
+            onPress={toggleSubtitles}
+            style={[styles.ccButton, subtitles && styles.ccButtonOn]}
+          >
+            <Text style={[styles.ccButtonText, subtitles && styles.ccButtonTextOn]}>CC</Text>
+          </Pressable>
+          <View style={styles.callScorePill}>
+            <View style={styles.pillFlag}><Flag code={language.code} width={24} /></View>
+            <BoltIcon />
+            <Text accessibilityLabel={`${turnCount} replies so far`} style={styles.callScoreText}>{turnCount}</Text>
+          </View>
         </View>
       </View>
 
@@ -163,6 +191,12 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         <View style={[styles.callCueSlot, { top: insets.top + 74 }]}>
           <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
         </View>
+        {subtitles && !thinking && !isRecording && miraLine ? (
+          <View style={styles.captionBox} accessibilityLiveRegion="polite">
+            {youLine ? <Text style={styles.captionYou} numberOfLines={2}>You: {youLine}</Text> : null}
+            <Text style={styles.captionMira}>{miraLine}</Text>
+          </View>
+        ) : null}
         <View style={styles.hangUpSlot}>
           <Pressable
             accessibilityLabel="End call and see review"

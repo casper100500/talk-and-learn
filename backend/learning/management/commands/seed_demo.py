@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from learning.models import Exercise, Lesson
+from tutor.languages import LANGUAGES
 
 
 FIX_THE_SENTENCE = "Each sentence has one mistake. Rewrite it correctly."
@@ -58,26 +59,6 @@ LESSONS = [
              "Use 'en' before feminine country names: en France."),
         ],
     },
-    {
-        "title": "Korrigiere den Satz",
-        "description": FIX_THE_SENTENCE,
-        "language": "de",
-        "order": 1,
-        "exercises": [
-            ("Ich habe nach Hause gegangen.", "Ich bin nach Hause gegangen.",
-             "Verbs of movement like 'gehen' form the Perfekt with 'sein'."),
-            ("Gestern ich habe Fußball gespielt.", "Gestern habe ich Fußball gespielt.",
-             "The verb comes second: after 'gestern' comes 'habe', then the subject."),
-            ("Ich habe 30 Jahre alt.", "Ich bin 30 Jahre alt.",
-             "In German, age uses 'sein': ich bin 30 Jahre alt."),
-            ("Ich weiß, dass er kommt morgen.", "Ich weiß, dass er morgen kommt.",
-             "In a 'dass' clause the verb goes to the end."),
-            ("Ich fahre mit der Bus.", "Ich fahre mit dem Bus.",
-             "'Mit' takes the dative: der Bus becomes dem Bus."),
-            ("Das ist mein Schwester.", "Das ist meine Schwester.",
-             "'Schwester' is feminine, so 'mein' becomes 'meine'."),
-        ],
-    },
 ]
 
 
@@ -85,6 +66,10 @@ class Command(BaseCommand):
     help = "Create the demo lessons (one sentence-correction lesson per language) if they do not exist"
 
     def handle(self, *args, **options):
+        # Lessons of a language that is no longer offered stay in the database but are hidden.
+        hidden = Lesson.objects.filter(is_published=True).exclude(language__in=LANGUAGES).update(is_published=False)
+        if hidden:
+            self.stdout.write(f"Hid {hidden} lesson(s) in languages that are no longer offered.")
         for data in LESSONS:
             lesson, _ = Lesson.objects.get_or_create(
                 title=data["title"],

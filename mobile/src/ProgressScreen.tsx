@@ -82,7 +82,9 @@ function MemoryCard({ token, language }: { token: string; language: PracticeLang
       )}
       {memory.notes.map((note) => (
         <View key={note.conversation_id} style={styles.memoryRow}>
-          <View style={styles.flagFrame}><Flag code={flagCode(note.language)} width={22} /></View>
+          {LANGUAGES.some((item) => item.code === note.language) && (
+            <View style={styles.flagFrame}><Flag code={flagCode(note.language)} width={22} /></View>
+          )}
           <Text style={[styles.cardText, styles.flex]}>{note.memory}</Text>
         </View>
       ))}

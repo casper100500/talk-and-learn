@@ -41,16 +41,38 @@ PostgreSQL stores its data in `data/postgres/` inside the project folder (git-ig
 so Docker cleanup such as `docker system prune --volumes` does not delete conversations.
 Stop the stack before copying or backing up that folder.
 
-Speech recognition uses Whisper `base` for English and the larger, much more accurate
-`medium` model for French and German (about 8 seconds per answer on a 4-core CPU).
-The models download once into the persistent `whisper_models` Docker volume and load
-in the background when the speech service starts. Change `WHISPER_MODEL_FR` /
-`WHISPER_MODEL_DE` in `compose.yaml` to `small` for faster but less accurate results.
+The app practises English and French. Speech recognition uses Whisper `base` for
+English and the larger, much more accurate `medium` model for French (about 8 seconds
+per answer on a 4-core CPU). The models download once into the persistent
+`whisper_models` Docker volume and load in the background when the speech service
+starts. Change `WHISPER_MODEL_FR` in `compose.yaml` to `small` for faster but less
+accurate results.
 
-Mira speaks English with the phone's own voice. For French and German the app plays
-native neural voices (Piper `fr_FR-siwis-medium` and `de_DE-kerstin-medium`) from the
-speech service through `GET /api/tutor/speech/`; each voice downloads once into the same
-`whisper_models` volume on first use.
+Mira speaks English with the phone's own voice. For French the app plays a native
+neural voice (Piper `fr_FR-siwis-medium`) from the speech service through
+`GET /api/tutor/speech/`; it downloads once into the same `whisper_models` volume on
+first use.
+
+### Adding a language
+
+A language is configuration, not new code. Add one entry in each place:
+
+1. `backend/tutor/languages.py`: code, name, Mira's opening and farewell lines, and
+   unambiguous goodbye phrases (the offline fallback for ending a call).
+2. `mobile/src/languages.ts`: the same code and opening, the native name, the speech
+   locale, and `voice: 'server'` unless the phone's own voice sounds native.
+3. `mobile/src/Flag.tsx`: the flag drawing.
+4. `speech/app.py`: a Whisper model in `WHISPER_MODELS` and a Piper voice in
+   `PIPER_VOICES`.
+5. `backend/learning/management/commands/seed_demo.py`: a "fix the sentence" lesson.
+6. Optional: `backend/practice/exercises.py` `CONFUSABLE` word groups, which give gap
+   exercises a third, look-alike option.
+
+Then run `makemigrations` (the language choices change) and test with real calls:
+the local models differ a lot from one language to another.
+
+Removing a language works the same way in reverse. Its calls, mistakes and lessons stay
+in the database but are hidden from the app and the progress dashboard.
 
 Create an administrator inside the backend container when needed:
 

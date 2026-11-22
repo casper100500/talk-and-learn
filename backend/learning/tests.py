@@ -51,8 +51,15 @@ class LessonTests(APITestCase):
     def test_seed_creates_a_correction_lesson_per_language(self):
         call_command("seed_demo", stdout=StringIO())
         call_command("seed_demo", stdout=StringIO())
-        for code in ("en", "fr", "de"):
+        for code in ("en", "fr"):
             lessons = Lesson.objects.filter(language=code, description__startswith="Each sentence has one mistake")
             self.assertEqual(lessons.count(), 1)
             self.assertEqual(lessons.get().exercises.count(), 6)
+
+    def test_seed_hides_lessons_of_a_removed_language(self):
+        old = Lesson.objects.create(title="Korrigiere den Satz", language="de", is_published=True)
+        call_command("seed_demo", stdout=StringIO())
+        old.refresh_from_db()
+        self.assertFalse(old.is_published)
+        self.assertEqual(self.client.get("/api/lessons/?language=de").data, [])
 

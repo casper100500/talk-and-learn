@@ -29,8 +29,8 @@ class ExerciseTests(SimpleTestCase):
         self.assertIn(next(o for o in exercise["options"] if o not in ("ta", "ton")), ("tes",))
 
     def test_gap_keeps_punctuation_and_capitals(self):
-        exercise = gap_exercise("de", "Gestern ich habe Fußball gespielt.", "Gestern habe ich Fußball gespielt.", self.rng)
-        # Two separate changes (word order) cannot become one gap.
+        exercise = gap_exercise("en", "Yesterday I have played football and I go home.", "Yesterday I played football and I went home.", self.rng)
+        # Two separate changes cannot become one gap.
         self.assertIsNone(exercise)
         exercise = gap_exercise("en", "She don't like coffee.", "She doesn't like coffee.", self.rng)
         self.assertEqual(exercise["sentence"], "She ____ like coffee.")
@@ -104,7 +104,7 @@ class PracticeApiTests(APITestCase):
 
     def test_session_puts_call_mistakes_first_then_lesson_sentences(self):
         save_mistake(self.user, "fr", "Tu as passé ton journée ?", "Tu as passé ta journée ?", "Journée is feminine.")
-        save_mistake(self.user, "de", "Das ist mein Schwester.", "Das ist meine Schwester.")  # other language
+        save_mistake(self.user, "en", "She don't like coffee.", "She doesn't like coffee.")  # other language
 
         response = self.client.get("/api/practice/session/?language=fr")
 

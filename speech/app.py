@@ -19,16 +19,15 @@ from pydantic import BaseModel, Field
 app = FastAPI(title="Talk and Learn Speech Service")
 logger = logging.getLogger("uvicorn.error")
 
-# Whisper model per language. Measured on a 4-core CPU with learner-style sentences:
-#   base   - French 8% / German 31% word errors, ~1.6 s per answer
-#   small  - French 6% / German 12%,              ~3.2 s
-#   medium - French 3% / German 0%,               ~8.0 s
+# Whisper model per language. Measured on a 4-core CPU with learner-style French sentences:
+#   base   - 8% word errors, ~1.6 s per answer
+#   small  - 6%,             ~3.2 s
+#   medium - 3%,             ~8.0 s
 # English recognition was already good with base, so it stays fast.
 DEFAULT_MODEL = os.getenv("WHISPER_MODEL", "base")
 WHISPER_MODELS = {
     "en": os.getenv("WHISPER_MODEL_EN", DEFAULT_MODEL),
     "fr": os.getenv("WHISPER_MODEL_FR", "medium"),
-    "de": os.getenv("WHISPER_MODEL_DE", "medium"),
 }
 WHISPER_BEAM_SIZE = int(os.getenv("WHISPER_BEAM_SIZE", "3"))
 SUPPORTED_LANGUAGES = set(WHISPER_MODELS)
@@ -95,12 +94,11 @@ async def transcribe(audio: UploadFile = File(...), language: str = Form("en")):
 
 
 # ---- Text to speech (Piper neural voices, run locally on the CPU) ----------------------
-# Native female voices so Mira sounds French in French and German in German, instead of
-# the phone reading foreign text with an English voice.
+# Native female voices so Mira sounds French in French, instead of the phone reading
+# foreign text with an English voice.
 PIPER_VOICES = {
     "en": os.getenv("PIPER_VOICE_EN", "en_US-amy-medium"),
     "fr": os.getenv("PIPER_VOICE_FR", "fr_FR-siwis-medium"),
-    "de": os.getenv("PIPER_VOICE_DE", "de_DE-kerstin-medium"),
 }
 PIPER_DIR = Path(os.getenv("PIPER_VOICE_DIR", "/models/piper"))
 # Slightly slower than normal speech, which is easier for learners to follow.
