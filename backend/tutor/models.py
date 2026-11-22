@@ -18,6 +18,8 @@ class Conversation(models.Model):
     # Short English note written after the call (topics, personal facts) so Mira can recall
     # it in later calls. Empty until the call is reviewed, or after the learner clears it.
     memory = models.TextField(blank=True)
+    # Ollama model the learner picked for Mira's replies in this call; empty = OLLAMA_MODEL.
+    chat_model = models.CharField(max_length=100, blank=True)
 
     class Meta:
         ordering = ("-updated_at",)

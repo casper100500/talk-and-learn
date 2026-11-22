@@ -14,19 +14,26 @@ from .models import Conversation, ConversationTurn, ModelRun
 from .serializers import TutorMessageSerializer, TutorSpeechSerializer, TutorVoiceSerializer
 from .languages import get_language
 from .memory import recent_notes, weak_points
+from .ollama_models import chat_models
 from .scoring import score_conversation
-from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber
+from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber, chat_model_for
 
 
 
 def get_or_create_conversation(user, data):
+    """The call to continue (switching to the picked model if it changed) or a new one."""
+    model = data.get("model") or ""
     if conversation_id := data.get("conversation_id"):
-        return get_object_or_404(Conversation, id=conversation_id, user=user)
+        conversation = get_object_or_404(Conversation, id=conversation_id, user=user)
+        if model and model != conversation.chat_model:
+            conversation.chat_model = model
+            conversation.save(update_fields=("chat_model", "updated_at"))
+        return conversation
     lesson = None
     if lesson_id := data.get("lesson_id"):
         lesson = get_object_or_404(Lesson, id=lesson_id, is_published=True)
     language = get_language(data.get("language"))
-    conversation = Conversation.objects.create(user=user, lesson=lesson, language=language.code)
+    conversation = Conversation.objects.create(user=user, lesson=lesson, language=language.code, chat_model=model)
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.ASSISTANT,
@@ -91,7 +98,7 @@ def add_tutor_turn(conversation, message, tutor):
         conversation=conversation,
         purpose=ModelRun.Purpose.DECISION,
         provider=decision.provider,
-        model=settings.OLLAMA_MODEL,
+        model=chat_model_for(conversation),
         latency_ms=decision.latency_ms,
         success=decision.success,
         error=decision.error,
@@ -184,6 +191,17 @@ class TutorConversationView(APIView):
             Conversation, id=conversation_id, user=request.user, completed_at__isnull=False
         )
         return Response(review_payload(conversation))
+
+
+class TutorModelsView(APIView):
+    """Installed local models small enough to be Mira's chat model; one is the default."""
+
+    def get(self, request):
+        return Response({
+            "default": settings.OLLAMA_MODEL,
+            "review_model": settings.OLLAMA_REVIEW_MODEL,
+            "models": chat_models(),
+        })
 
 
 class TutorMemoryView(APIView):

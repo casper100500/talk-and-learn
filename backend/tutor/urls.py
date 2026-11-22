@@ -5,12 +5,14 @@ from .views import (
     TutorFinishView,
     TutorMemoryView,
     TutorMessageView,
+    TutorModelsView,
     TutorSpeechView,
     TutorVoiceView,
 )
 
 
 urlpatterns = [
+    path("models/", TutorModelsView.as_view(), name="tutor-models"),
     path("memory/", TutorMemoryView.as_view(), name="tutor-memory"),
     path("messages/", TutorMessageView.as_view(), name="tutor-message"),
     path("voice/", TutorVoiceView.as_view(), name="tutor-voice"),

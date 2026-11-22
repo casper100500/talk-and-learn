@@ -1,6 +1,13 @@
 from rest_framework import serializers
 
 from .languages import DEFAULT_LANGUAGE, LANGUAGE_CHOICES
+from .ollama_models import is_chat_model
+
+
+def validate_chat_model(value):
+    if value and not is_chat_model(value):
+        raise serializers.ValidationError("This model is not installed or too large to chat with.")
+    return value
 
 
 class TutorMessageSerializer(serializers.Serializer):
@@ -8,6 +15,7 @@ class TutorMessageSerializer(serializers.Serializer):
     conversation_id = serializers.IntegerField(required=False)
     lesson_id = serializers.IntegerField(required=False)
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
+    model = serializers.CharField(max_length=100, required=False, allow_blank=True, validators=[validate_chat_model])
 
 
 class TutorSpeechSerializer(serializers.Serializer):
@@ -20,4 +28,5 @@ class TutorVoiceSerializer(serializers.Serializer):
     conversation_id = serializers.IntegerField(required=False)
     lesson_id = serializers.IntegerField(required=False)
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
+    model = serializers.CharField(max_length=100, required=False, allow_blank=True, validators=[validate_chat_model])
 
