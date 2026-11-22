@@ -1,41 +1,106 @@
+import { StatusBar } from 'expo-status-bar';
+import { ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { api } from './api';
+import { Flag } from './Flag';
+import { ChartIcon, FlameIcon, PencilIcon, VideoIcon } from './Icons';
+import { PracticeLanguage } from './languages';
 import { styles } from './theme';
-import { Lesson, User } from './types';
+import { Progress } from './types';
 
-export function HomeScreen({ user, lessons, onOpen, onLogout }: {
-  user: User;
-  lessons: Lesson[];
-  onOpen: (lesson: Lesson) => void;
-  onLogout: () => void;
+type Activity = 'call' | 'drill' | 'progress';
+
+/** Activity menu: pick a video call, sentence correction, or the results dashboard. */
+export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
+  token: string;
+  language: PracticeLanguage;
+  onOpen: (activity: Activity) => void;
+  onChangeLanguage: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+  const [progress, setProgress] = useState<Progress>();
+
+  useEffect(() => {
+    api<Progress>('/progress/', {}, token).then(setProgress).catch(() => undefined);
+  }, [token]);
+
+  const stats = progress?.languages.find((item) => item.code === language.code);
+  const callLine = stats?.calls
+    ? `${stats.calls} call${stats.calls === 1 ? '' : 's'} · average ${stats.average_score ?? '–'}`
+    : '5 turns, then a review and a score';
+  const drillLine = stats?.sentences
+    ? `${stats.sentences} answered · ${stats.accuracy}% correct`
+    : 'Spot and fix common mistakes';
+  const progressLine = progress
+    ? `${progress.calls.completed} calls · ${progress.sentences.answered} sentences, all languages`
+    : 'Calls, scores and accuracy';
+
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <ScrollView style={styles.homePage} contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + 28, paddingHorizontal: 22 }}>
+      <StatusBar style="light" />
       <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.eyebrow}>TODAY'S PRACTICE</Text>
-          <Text style={styles.title}>Hello, {user.name}</Text>
-        </View>
-        <Pressable onPress={onLogout}><Text style={styles.link}>Log out</Text></Pressable>
-      </View>
-      <View style={styles.hero}>
-        <Text style={styles.heroIcon}>✦</Text>
-        <Text style={styles.heroTitle}>Build confidence one answer at a time.</Text>
-        <Text style={styles.heroText}>Complete the lesson, then continue the topic with your local AI tutor.</Text>
-      </View>
-      <Text style={styles.sectionTitle}>Lessons</Text>
-      {lessons.map((lesson, index) => (
-        <Pressable key={lesson.id} onPress={() => onOpen(lesson)} style={styles.lessonCard}>
-          <View style={styles.lessonNumber}><Text style={styles.lessonNumberText}>{index + 1}</Text></View>
-          <View style={styles.flex}>
-            <Text style={styles.cardTitle}>{lesson.title}</Text>
-            <Text style={styles.cardText}>{lesson.description}</Text>
-            <Text style={styles.meta}>{lesson.exercise_count} exercises</Text>
-          </View>
-          <Text style={styles.chevron}>›</Text>
+        <Pressable accessibilityLabel={`Language: ${language.name}. Tap to change.`} onPress={onChangeLanguage} style={styles.languageChip}>
+          <View style={styles.pillFlag}><Flag code={language.code} width={28} /></View>
+          <Text style={styles.languageChipText}>{language.name}</Text>
+          <Text style={styles.languageChipText}>▾</Text>
         </Pressable>
-      ))}
+        <View accessibilityLabel={`${progress?.streak_days ?? 0} day streak`} style={styles.streakPill}>
+          <FlameIcon />
+          <Text style={styles.languageChipText}>{progress?.streak_days ?? 0}</Text>
+        </View>
+      </View>
+
+      <Text style={[styles.pickerEyebrow, { marginTop: 28 }]}>TALK AND LEARN</Text>
+      <Text style={styles.pickerTitle}>What do you want to practise?</Text>
+
+      <View style={styles.pickerList}>
+        <ActivityCard
+          title="Video call with Mira"
+          subtitle={callLine}
+          color="#2FB2F2"
+          icon={<VideoIcon />}
+          onPress={() => onOpen('call')}
+        />
+        <ActivityCard
+          title="Fix the sentence"
+          subtitle={drillLine}
+          color="#3DB85C"
+          icon={<PencilIcon />}
+          onPress={() => onOpen('drill')}
+        />
+        <ActivityCard
+          title="My progress"
+          subtitle={progressLine}
+          color="#8E6CEF"
+          icon={<ChartIcon />}
+          onPress={() => onOpen('progress')}
+        />
+      </View>
     </ScrollView>
   );
 }
 
+function ActivityCard({ title, subtitle, color, icon, onPress }: {
+  title: string;
+  subtitle: string;
+  color: string;
+  icon: ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={title}
+      onPress={onPress}
+      style={({ pressed }) => [styles.languageCard, pressed && styles.languageCardPressed]}
+    >
+      <View style={[styles.activityIcon, { backgroundColor: color }]}>{icon}</View>
+      <View style={styles.flex}>
+        <Text style={styles.activityTitle}>{title}</Text>
+        <Text style={styles.languageNative}>{subtitle}</Text>
+      </View>
+      <Text style={styles.languageChevron}>›</Text>
+    </Pressable>
+  );
+}

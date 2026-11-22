@@ -4,6 +4,7 @@ export type Lesson = {
   id: number;
   title: string;
   description: string;
+  language: string;
   order: number;
   exercise_count: number;
   exercises: Exercise[];
@@ -33,12 +34,41 @@ export type VoiceReply = {
   feedback: ConversationFeedback | null;
   score: ConversationScore | null;
 };
-export type Screen = 'home' | 'lesson' | 'tutor';
+export type Screen = 'home' | 'call' | 'drill' | 'progress' | 'language';
 
 export type FinishedConversation = {
   conversation_id: number;
   language: string;
+  completed_at: string | null;
   feedback: ConversationFeedback;
   score: ConversationScore;
   turns: ChatMessage[];
+};
+
+export type AnswerFeedback = { is_correct: boolean; expected_answer: string; explanation: string };
+
+export type Progress = {
+  streak_days: number;
+  active_days: number;
+  calls: {
+    completed: number;
+    average_score: number | null;
+    best_score: number | null;
+    recent: { id: number; language: string; completed_at: string; score: ConversationScore | null }[];
+  };
+  sentences: {
+    answered: number;
+    correct: number;
+    accuracy: number | null;
+    recent: {
+      id: number;
+      language: string;
+      prompt: string;
+      answer: string;
+      expected_answer: string;
+      is_correct: boolean;
+      created_at: string;
+    }[];
+  };
+  languages: { code: string; name: string; calls: number; average_score: number | null; sentences: number; accuracy: number | null }[];
 };

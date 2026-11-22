@@ -38,6 +38,42 @@ export function HangUpIcon({ size = 34, color = '#FFF' }: { size?: number; color
   );
 }
 
+export function VideoIcon({ size = 30, color = '#FFF' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x="2" y="6" width="14" height="12" rx="3" fill={color} />
+      <Path d="M17 10.5 L22 7.5 V16.5 L17 13.5 Z" fill={color} />
+    </Svg>
+  );
+}
+
+export function PencilIcon({ size = 30, color = '#FFF' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M4 20 L5 15.5 L15.5 5 A2.1 2.1 0 0 1 18.5 5 L19 5.5 A2.1 2.1 0 0 1 19 8.5 L8.5 19 Z" fill={color} />
+      <Path d="M13 21 H21" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+export function ChartIcon({ size = 30, color = '#FFF' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x="3" y="12" width="4.5" height="9" rx="1.5" fill={color} />
+      <Rect x="9.75" y="7" width="4.5" height="14" rx="1.5" fill={color} />
+      <Rect x="16.5" y="3" width="4.5" height="18" rx="1.5" fill={color} />
+    </Svg>
+  );
+}
+
+export function FlameIcon({ size = 20 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M12 2 C13 6 18 8 18 14 A6 6 0 0 1 6 14 C6 11 8 9.5 9 8 C9.5 10 10.5 11 11.5 11 C11 8 11 5 12 2 Z" fill="#FF9F1C" />
+    </Svg>
+  );
+}
+
 export function StopIcon({ size = 30 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">

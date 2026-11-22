@@ -51,7 +51,12 @@ function ScoreBar({ label, value, hint }: { label: string; value: number | null;
   );
 }
 
-export function ScoreScreen({ score, onBack, onExit }: { score: ConversationScore; onBack: () => void; onExit: () => void }) {
+export function ScoreScreen({ score, onBack, onExit, exitLabel = 'Back to home' }: {
+  score: ConversationScore;
+  onBack: () => void;
+  onExit: () => void;
+  exitLabel?: string;
+}) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
@@ -90,7 +95,7 @@ export function ScoreScreen({ score, onBack, onExit }: { score: ConversationScor
         </View>
 
         <Pressable onPress={onExit} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
-          <Text style={styles.buttonText}>Practise again</Text>
+          <Text style={styles.buttonText}>{exitLabel}</Text>
         </Pressable>
       </ScrollView>
     </View>
