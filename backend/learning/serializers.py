@@ -17,7 +17,7 @@ class LessonSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Lesson
-        fields = ("id", "title", "description", "order", "exercise_count", "exercises")
+        fields = ("id", "title", "description", "language", "order", "exercise_count", "exercises")
 
 
 class AnswerSerializer(serializers.Serializer):
@@ -26,7 +26,9 @@ class AnswerSerializer(serializers.Serializer):
 
     @staticmethod
     def normalize(value: str) -> str:
-        return re.sub(r"[^\w']+", " ", value.lower(), flags=re.UNICODE).strip()
+        # Phone keyboards often type the typographic apostrophe (’) in "j’ai" or "don’t".
+        value = value.lower().replace("’", "'")
+        return re.sub(r"[^\w']+", " ", value, flags=re.UNICODE).strip()
 
     def save(self, **kwargs):
         exercise = self.context["exercise"]

@@ -1,10 +1,13 @@
 from django.conf import settings
 from django.db import models
 
+from tutor.languages import DEFAULT_LANGUAGE, LANGUAGE_CHOICES
+
 
 class Lesson(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
+    language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
     order = models.PositiveIntegerField(default=0)
     is_published = models.BooleanField(default=False)
 

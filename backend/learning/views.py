@@ -20,11 +20,10 @@ class LessonViewSet(ReadOnlyModelViewSet):
     serializer_class = LessonSerializer
 
     def get_queryset(self):
-        return (
-            Lesson.objects.filter(is_published=True)
-            .annotate(exercise_count=Count("exercises"))
-            .prefetch_related("exercises")
-        )
+        lessons = Lesson.objects.filter(is_published=True)
+        if language := self.request.query_params.get("language"):
+            lessons = lessons.filter(language=language)
+        return lessons.annotate(exercise_count=Count("exercises")).prefetch_related("exercises")
 
     @action(detail=True, methods=["post"])
     def answer(self, request, pk=None):
