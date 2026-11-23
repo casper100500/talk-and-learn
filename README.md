@@ -23,6 +23,61 @@ mobile/    Expo React Native Android/iOS client
 compose.yaml
 ```
 
+## Set up a new machine
+
+Only three things are installed on the computer itself: Git, Docker Desktop, and
+Ollama. Everything else (Python, Node.js, PostgreSQL, Whisper, Piper, Android build
+tools) runs in Docker.
+
+### macOS (Apple Silicon)
+
+```sh
+# 1. Tools (Homebrew from https://brew.sh first)
+brew install git
+brew install --cask docker   # then open Docker Desktop once and let it finish starting
+brew install ollama
+brew services start ollama   # Ollama runs natively so it can use the Apple GPU (Metal)
+
+# 2. Models for the tutor
+ollama pull qwen3-vl:4b-instruct-q4_K_M
+ollama pull qwen2.5:7b
+
+# 3. Project
+git clone https://github.com/casper100500/talk-and-learn.git
+cd talk-and-learn
+docker compose up --build
+```
+
+The first start downloads Docker images and the Whisper models, which takes a while.
+Check `http://127.0.0.1:8000/api/health/` once it is up.
+
+For the physical phone in Expo Go, start Metro with the Mac's LAN address:
+
+```sh
+EXPO_PUBLIC_API_URL="http://$(ipconfig getifaddr en0):8000/api" docker compose up
+```
+
+Notes for the Mac:
+
+- Docker on macOS cannot use the GPU, so Whisper runs on the CPU inside Docker
+  (`WHISPER_DEVICE: cpu`). The M1 Pro CPU is still much faster than the old PC.
+- `android-build` is written for x86_64 Linux (Android SDK, `java-17-openjdk-amd64`).
+  On Apple Silicon run it under emulation:
+  `DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose --profile tools run --rm --build android-build`.
+  Not yet verified on a Mac.
+- Conversations live in `data/postgres/`, which is not in Git. To keep them, export
+  on the old machine with
+  `docker compose exec postgres pg_dump -U talk_and_learn talk_and_learn > backup.sql`
+  and load on the new one with
+  `docker compose exec -T postgres psql -U talk_and_learn talk_and_learn < backup.sql`
+  (before using the app there).
+- `.env` files are ignored by Git. Copy any local overrides by hand.
+
+### Windows
+
+Install Git, Docker Desktop (WSL 2 backend) and Ollama for Windows, pull the same two
+models, clone the repository, and run `docker compose up --build`.
+
 ## Run the complete development stack
 
 The normal workflow only requires Docker Desktop and Ollama on the host. Python,
@@ -34,7 +89,7 @@ docker compose up --build
 
 This starts PostgreSQL, local Whisper speech recognition, the Django API at `http://127.0.0.1:8000/api/`, Django
 Admin at `http://127.0.0.1:8000/admin/`, and the Expo development server on port
-`8081`. The backend connects to Ollama on Windows through
+`8081`. The backend connects to Ollama on the host computer through
 `host.docker.internal`.
 
 PostgreSQL stores its data in `data/postgres/` inside the project folder (git-ignored),
