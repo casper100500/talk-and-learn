@@ -109,10 +109,10 @@ export function ProgressScreen({ token, language, onExit }: { token: string; lan
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api<Progress>('/progress/', {}, token)
+    api<Progress>(`/progress/?language=${language.code}`, {}, token)
       .then(setProgress)
       .catch((reason) => setError(reason instanceof Error ? reason.message : 'Unable to load your progress.'));
-  }, [token]);
+  }, [token, language.code]);
 
   async function openCall(id: number) {
     setOpening(id);

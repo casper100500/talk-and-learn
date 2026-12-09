@@ -63,3 +63,17 @@ class StreakTests(SimpleTestCase):
         self.assertEqual(streak_days({date(2026, 11, 20), date(2026, 11, 21), today}, today), 3)
         self.assertEqual(streak_days({date(2026, 11, 20), date(2026, 11, 21)}, today), 2)
         self.assertEqual(streak_days({date(2026, 11, 19)}, today), 0)
+
+
+class ProgressPerLanguageTests(APITestCase):
+    def test_one_language_counts_only_its_own_calls(self):
+        from django.utils import timezone
+
+        user = get_user_model().objects.create_user("split@example.com", "StrongPass123!")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")
+        Conversation.objects.create(user=user, language="fr", completed_at=timezone.now(), score={"overall": 80})
+        Conversation.objects.create(user=user, language="en", completed_at=timezone.now(), score={"overall": 60})
+        french = self.client.get("/api/progress/?language=fr").data
+        self.assertEqual((french["calls"]["completed"], french["calls"]["average_score"]), (1, 80))
+        self.assertEqual([item["code"] for item in french["languages"]], ["fr"])
+        self.assertEqual(self.client.get("/api/progress/").data["calls"]["completed"], 2)

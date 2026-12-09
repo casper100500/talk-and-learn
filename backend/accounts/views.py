@@ -1,3 +1,5 @@
+import secrets
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from rest_framework import status
@@ -45,6 +47,39 @@ class LogoutView(APIView):
 class MeView(APIView):
     def get(self, request):
         return Response(UserSerializer(request.user).data)
+
+    def patch(self, request):
+        """Set the learner's first name (asked once in the app)."""
+        name = str(request.data.get("first_name") or "").strip()[:NAME_MAX]
+        if not name:
+            return Response({"first_name": ["Enter your name."]}, status=status.HTTP_400_BAD_REQUEST)
+        request.user.first_name = name
+        request.user.save(update_fields=("first_name",))
+        return Response(UserSerializer(request.user).data)
+
+
+NAME_MAX = 40
+
+
+class DeviceSessionView(APIView):
+    """Sign-up without registration: a new phone gives only a name and gets its own account.
+
+    The token returned is the phone's private key: the app stores it securely and signs in
+    with it from then on, so the same phone always opens the same learner's data.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        name = str(request.data.get("name") or "").strip()[:NAME_MAX]
+        if not name:
+            return Response({"name": ["Enter your name."]}, status=status.HTTP_400_BAD_REQUEST)
+        user = get_user_model().objects.create_user(
+            f"phone-{secrets.token_hex(8)}@talk-and-learn.test", None, first_name=name
+        )
+        token = Token.objects.create(user=user)
+        return Response({"token": token.key, "user": UserSerializer(user).data}, status=status.HTTP_201_CREATED)
 
 
 class DevelopmentSessionView(APIView):

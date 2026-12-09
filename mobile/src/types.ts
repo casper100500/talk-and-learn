@@ -1,4 +1,4 @@
-export type User = { id: number; email: string; name: string };
+export type User = { id: number; email: string; name: string; first_name: string; needs_name: boolean };
 export type Exercise = { id: number; prompt: string; order: number };
 export type Lesson = {
   id: number;
