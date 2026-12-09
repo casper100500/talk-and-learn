@@ -126,7 +126,7 @@ export function ProgressScreen({ token, language, onExit }: { token: string; lan
     }
   }
 
-  if (review) return <ReviewScreen review={review} onExit={() => setReview(undefined)} backLabel="Progress" eyebrow="PAST CALL" />;
+  if (review) return <ReviewScreen review={review} onExit={() => setReview(undefined)} backLabel="Progress" eyebrow="PAST CALL" language={language} />;
 
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>

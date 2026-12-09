@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Strings } from './i18n';
 import { InlineToken, inlineDiff, markMistake } from './textDiff';
 import { colors } from './theme';
 import { ChatMessage, ConversationFeedback } from './types';
@@ -50,68 +51,71 @@ function Corrected({ tokens }: { tokens: InlineToken[] }) {
   );
 }
 
+/** A corrected sentence; its short rule shows only when asked for, to keep the page light. */
+function Mistake({ item, t }: { item: Item; t: Strings }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={s.item}>
+      <Corrected tokens={item.tokens} />
+      {item.why ? (
+        open ? (
+          <Pressable onPress={() => setOpen(false)}><Text style={s.rule}>{item.why}</Text></Pressable>
+        ) : (
+          <Pressable accessibilityRole="button" onPress={() => setOpen(true)} hitSlop={8}>
+            <Text style={s.whyButton}>{t.why}</Text>
+          </Pressable>
+        )
+      ) : null}
+    </View>
+  );
+}
+
 /**
- * The call review in the learner's lesson format: what went well, a table of mistake kinds,
- * then each kind with the sentence written once (wrong words crossed out in red, the fix in
- * green) and one short rule. The full conversation stays folded away.
+ * The call review in the learner's lesson format: a table of mistake kinds, then each kind
+ * with the sentence written once (wrong words crossed out in red, the fix in green); the short
+ * rule behind a tap. The full conversation stays folded away.
  */
-export function CallReview({ feedback, messages }: { feedback: ConversationFeedback; messages: ChatMessage[] }) {
+export function CallReview({ feedback, messages, t }: { feedback: ConversationFeedback; messages: ChatMessage[]; t: Strings }) {
   const [showConversation, setShowConversation] = useState(false);
   const groups = groupMistakes(feedback);
   const total = groups.reduce((sum, [, items]) => sum + items.length, 0);
-  const strengths = feedback.strengths ?? [];
+  const name = (category: string) => t.categories[category] ?? category;
 
   return (
     <View style={s.page}>
-      <Text style={s.counts}>
-        {total ? `${total} mistake${total === 1 ? '' : 's'} · ${groups.length} type${groups.length === 1 ? '' : 's'}` : 'No mistakes found'}
-      </Text>
+      <Text style={s.counts}>{t.mistakesCount(total, groups.length)}</Text>
       {feedback.summary ? <Text style={s.muted}>{feedback.summary}</Text> : null}
-
-      {strengths.length > 0 && (
-        <View style={s.block}>
-          <Text style={s.label}>WHAT WENT WELL</Text>
-          {strengths.map((strength, index) => (
-            <Text key={index} style={s.strength}><Text style={s.check}>✓ </Text>{strength}</Text>
-          ))}
-        </View>
-      )}
 
       {total > 0 && (
         <>
           <View style={s.block}>
             <View style={[s.row, s.headerRow]}>
-              <Text style={[s.cell, s.typeCell, s.headerText]}>Mistake type</Text>
+              <Text style={[s.cell, s.typeCell, s.headerText]}>{t.mistakeType}</Text>
               <Text style={[s.cell, s.countCell, s.headerText]}>×</Text>
-              <Text style={[s.cell, s.priorityCell, s.headerText]}>Priority</Text>
+              <Text style={[s.cell, s.priorityCell, s.headerText]}>{t.priority}</Text>
             </View>
             {groups.map(([category, items]) => {
               const level = priority(items.length);
               return (
                 <View key={category} style={s.row}>
-                  <Text style={[s.cell, s.typeCell]}>{category}</Text>
+                  <Text style={[s.cell, s.typeCell]}>{name(category)}</Text>
                   <Text style={[s.cell, s.countCell]}>{items.length}</Text>
-                  <Text style={[s.cell, s.priorityCell, { color: level.color, fontWeight: '700' }]}>{level.label}</Text>
+                  <Text style={[s.cell, s.priorityCell, { color: level.color, fontWeight: '700' }]}>{t.priorities[level.label] ?? level.label}</Text>
                 </View>
               );
             })}
           </View>
 
           <Text style={s.legend}>
-            <Text style={s.wrong}>crossed out</Text> = what you said, <Text style={s.right}>green</Text> = correct
+            <Text style={s.wrong}>{t.legendWrong}</Text>{t.legendSaid}<Text style={s.right}>{t.legendRight}</Text>{t.legendCorrect}
           </Text>
 
           {groups.map(([category, items], index) => (
             <View key={category} style={[s.section, index > 0 && s.divider]}>
               <Text style={s.sectionTitle}>
-                {index + 1}. {category}{items.length > 1 ? ` (×${items.length})` : ''}
+                {index + 1}. {name(category)}{items.length > 1 ? ` (×${items.length})` : ''}
               </Text>
-              {items.map((item, i) => (
-                <View key={i} style={s.item}>
-                  <Corrected tokens={item.tokens} />
-                  {item.why ? <Text style={s.rule}>{item.why}</Text> : null}
-                </View>
-              ))}
+              {items.map((item, i) => <Mistake key={i} item={item} t={t} />)}
             </View>
           ))}
         </>
@@ -122,11 +126,11 @@ export function CallReview({ feedback, messages }: { feedback: ConversationFeedb
         onPress={() => setShowConversation((open) => !open)}
         style={[s.toggle, s.divider]}
       >
-        <Text style={s.toggleText}>{showConversation ? 'Hide' : 'Show'} full conversation {showConversation ? '▴' : '▾'}</Text>
+        <Text style={s.toggleText}>{showConversation ? t.hideConversation : t.showConversation}</Text>
       </Pressable>
       {showConversation && messages.map((message, index) => (
         <Text key={index} style={s.line}>
-          <Text style={s.speaker}>{message.role === 'user' ? 'You: ' : 'Mira: '}</Text>
+          <Text style={s.speaker}>{message.role === 'user' ? `${t.you}: ` : 'Mira: '}</Text>
           {message.content}
         </Text>
       ))}
@@ -139,9 +143,6 @@ const s = StyleSheet.create({
   counts: { color: colors.ink, fontSize: 17, fontWeight: '800' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   block: { gap: 4, marginTop: 6 },
-  label: { color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
-  strength: { color: colors.ink, fontSize: 15, lineHeight: 21 },
-  check: { color: GREEN, fontWeight: '700' },
   row: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, paddingVertical: 6 },
   headerRow: { borderBottomColor: colors.muted },
   headerText: { color: colors.muted, fontSize: 12, fontWeight: '800' },
@@ -158,6 +159,7 @@ const s = StyleSheet.create({
   wrong: { color: RED, fontWeight: '700', textDecorationLine: 'line-through' },
   right: { color: GREEN, fontWeight: '700' },
   rule: { color: colors.muted, fontSize: 14, lineHeight: 19 },
+  whyButton: { color: colors.purple, fontSize: 13, fontWeight: '700' },
   toggle: { paddingVertical: 12, marginTop: 6 },
   toggleText: { color: colors.purple, fontSize: 15, fontWeight: '800' },
   line: { color: colors.ink, fontSize: 15, lineHeight: 21 },

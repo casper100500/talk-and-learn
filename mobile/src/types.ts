@@ -65,7 +65,7 @@ export type RecentCall = {
   id: number;
   language: string;
   completed_at: string;
-  topic: string;
+  title: string;
   replies: number;
   mistakes: number;
   reviewed: boolean;

@@ -11,11 +11,11 @@ import { BoltIcon, CloseIcon, HangUpIcon, MicIcon, StopIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { useMiraVoice } from './miraVoice';
 import { CallReview } from './CallReview';
-import { styles } from './theme';
+import { Strings, strings } from './i18n';
+import { colors, styles } from './theme';
 import { Flag } from './Flag';
 import { PracticeLanguage } from './languages';
 import { ModelPicker, modelLabel } from './ModelPicker';
-import { ScoreScreen } from './ScoreScreen';
 import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, CallStart, FinishedConversation, Transcript, VoiceReply } from './types';
 
 export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
@@ -28,13 +28,14 @@ const CAPTION_BOTTOM = 134;
 const CUE_BOTTOM = 130;
 // Longest the call rings while Mira's greeting is written; then she uses the fixed one.
 const OPENING_TIMEOUT_MS = 10000;
-// One full ring (1 s tone + 4 s pause) before Mira picks up, even when her greeting is quick.
-const MIN_RING_MS = 2500;
-const RINGBACK = require('../assets/sounds/ringback.wav');
+// At least one full chime before Mira picks up, even when her greeting is quick.
+const MIN_RING_MS = 3200;
+const RINGBACK = require('../assets/sounds/ringtone.wav');
 
 /** Video call with Mira in the language chosen on the home screen. */
 export function TutorScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
   const openingMessage = language.opening;
+  const t = strings(language.code);
   const insets = useSafeAreaInsets();
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -142,7 +143,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     setError('');
     const permission = await AudioModule.requestRecordingPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Microphone permission', 'Allow microphone access to practise speaking.');
+      Alert.alert(t.micTitle, t.micText);
       return;
     }
     await voice.stop();
@@ -154,7 +155,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     await recorder.stop();
     const uri = recorder.uri;
     if (!uri) {
-      setError('The recording could not be saved. Please try again.');
+      setError(t.recordingFailed);
       return;
     }
     setProcessing(true);
@@ -210,7 +211,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     api<FinishedConversation>(`/tutor/conversations/${id}/finish/`, { method: 'POST' }, token)
       .then((result) => setPendingReview({ feedback: result.feedback, score: result.score, messages: result.turns }))
       .catch(() => setPendingReview({
-        feedback: { summary: 'Call ended. The review could not be generated.', corrections: [] },
+        feedback: { summary: t.reviewFailed, corrections: [] },
         score: null,
         messages: said,
       }))
@@ -230,7 +231,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       const result = await api<FinishedConversation>(`/tutor/conversations/${conversationId}/finish/`, { method: 'POST' }, token);
       setReview({ feedback: result.feedback, score: result.score, messages: result.turns });
     } catch {
-      setReview({ feedback: { summary: 'Call ended. The review could not be generated.', corrections: [] }, score: null, messages });
+      setReview({ feedback: { summary: t.reviewFailed, corrections: [] }, score: null, messages });
     } finally {
       setFinishing(false);
     }
@@ -248,16 +249,16 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       leaveCall();
       return;
     }
-    Alert.alert('Leave the call?', 'You will go back home without a review. Use the red button to end the call and see your review.', [
-      { text: 'Stay', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: leaveCall },
+    Alert.alert(t.leaveTitle, t.leaveText, [
+      { text: t.stay, style: 'cancel' },
+      { text: t.leave, style: 'destructive', onPress: leaveCall },
     ]);
   }
 
   const waitingForReview = finishing || ((reviewing || !!pendingReview) && !speaking && !voice.preparing);
-  if (review) return <ReviewScreen review={review} onExit={onExit} />;
+  if (review) return <ReviewScreen review={review} onExit={onExit} language={language} backLabel={t.calls} />;
   if (ringing) return <CallingScreen language={language} onCancel={leaveCall} />;
-  if (waitingForReview) return <PreparingReview />;
+  if (waitingForReview) return <PreparingReview t={t} />;
 
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
@@ -305,7 +306,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
             style={[styles.captionBox, { maxHeight: Math.max(120, stage.height - CAPTION_BOTTOM - insets.top - CUE_BOTTOM) }]}
             accessibilityLiveRegion="polite"
           >
-            {youLine ? <Text style={styles.captionYou} numberOfLines={2}>You: {youLine}</Text> : null}
+            {youLine ? <Text style={styles.captionYou} numberOfLines={2}>{t.you}: {youLine}</Text> : null}
             {/* A long reply scrolls inside the box instead of growing over the cue and Mira. */}
             <ScrollView style={styles.captionScroll} showsVerticalScrollIndicator>
               <Text style={styles.captionMira}>{miraLine}</Text>
@@ -344,7 +345,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           onPick={pickModel}
           onClose={() => setPickingModel(false)}
         />
-        <StepLights step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
+        <StepLights labels={t.lights} step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
         {error ? <Text style={styles.callError}>{error}</Text> : null}
         {isRecording ? (
           <Pressable accessibilityLabel="Stop recording" onPress={stopAndSend} style={[styles.callButtonRing, styles.callButtonRingRecording]}>
@@ -362,7 +363,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           >
             <View style={styles.callButton}>
               {thinking || waitingForReview ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
-              <Text style={styles.callButtonText}>{ringing ? 'CALLING MIRA…' : waitingForReview ? 'PREPARING REVIEW' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
+              <Text style={styles.callButtonText}>{ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}</Text>
             </View>
           </Pressable>
         )}
@@ -379,7 +380,8 @@ type TurnTiming = { text?: number; textServer?: number; mira?: number; miraServe
  * Grey = waiting, yellow = running, green = done. Fixed size, so nothing on screen moves;
  * the measured times are only in the accessibility label.
  */
-function StepLights({ step, timing, voicePreparing, voiceMs }: {
+function StepLights({ labels, step, timing, voicePreparing, voiceMs }: {
+  labels: string[];
   step?: TurnStep;
   timing?: TurnTiming;
   voicePreparing: boolean;
@@ -387,9 +389,9 @@ function StepLights({ step, timing, voicePreparing, voiceMs }: {
 }) {
   const t = timing ?? {};
   const lights = [
-    { label: 'Voice', running: step === 'text', done: t.text !== undefined, ms: t.text },
-    { label: 'AI', running: step === 'mira', done: t.mira !== undefined, ms: t.mira },
-    { label: 'Reply', running: !step && voicePreparing, done: t.mira !== undefined && voiceMs !== undefined, ms: voiceMs },
+    { label: labels[0]!, running: step === 'text', done: t.text !== undefined, ms: t.text },
+    { label: labels[1]!, running: step === 'mira', done: t.mira !== undefined, ms: t.mira },
+    { label: labels[2]!, running: !step && voicePreparing, done: t.mira !== undefined && voiceMs !== undefined, ms: voiceMs },
   ];
   const described = lights.map((l) => `${l.label} ${l.running ? 'running' : l.ms !== undefined ? `${(l.ms / 1000).toFixed(1)} seconds` : 'waiting'}`).join(', ');
   return (
@@ -397,7 +399,7 @@ function StepLights({ step, timing, voicePreparing, voiceMs }: {
       {lights.map(({ label, running, done }) => (
         <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: running ? '#FFC93C' : done && timing ? '#58CC02' : 'rgba(255,255,255,0.18)' }} />
-          <Text style={{ color: 'rgba(201,184,242,0.7)', fontSize: 10, fontWeight: '700', width: 32 }}>{label}</Text>
+          <Text style={{ color: 'rgba(201,184,242,0.7)', fontSize: 10, fontWeight: '700', width: 44 }}>{label}</Text>
         </View>
       ))}
     </View>
@@ -405,16 +407,14 @@ function StepLights({ step, timing, voicePreparing, voiceMs }: {
 }
 
 /** After the call: its own quiet screen while the review is written on the PC. */
-function PreparingReview() {
+function PreparingReview({ t }: { t: Strings }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.callPage, { alignItems: 'center', justifyContent: 'center', gap: 18, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <StatusBar style="light" />
       <ActivityIndicator color="#C9B8F2" size="large" />
-      <Text style={{ color: '#FFF', fontSize: 24, fontWeight: '900' }}>Call ended</Text>
-      <Text style={{ color: '#C9B8F2', fontSize: 16, textAlign: 'center', paddingHorizontal: 40, lineHeight: 22 }}>
-        Mira is preparing your review.{'\n'}This takes about 15 seconds.
-      </Text>
+      <Text style={{ color: '#FFF', fontSize: 24, fontWeight: '900' }}>{t.callEnded}</Text>
+      <Text style={{ color: '#C9B8F2', fontSize: 16, textAlign: 'center', paddingHorizontal: 40, lineHeight: 22 }}>{t.preparingReview}</Text>
     </View>
   );
 }
@@ -444,10 +444,10 @@ function CallingScreen({ language, onCancel }: { language: PracticeLanguage; onC
       <Text style={{ color: '#FFF', fontSize: 32, fontWeight: '900', marginTop: 28 }}>Mira</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
         <Flag code={language.code} width={22} />
-        <Text style={{ color: '#C9B8F2', fontSize: 17, fontWeight: '700' }}>Calling…</Text>
+        <Text style={{ color: '#C9B8F2', fontSize: 17, fontWeight: '700' }}>{strings(language.code).calling}</Text>
       </View>
       <View style={{ flex: 1 }} />
-      <Pressable accessibilityLabel="Cancel the call" onPress={onCancel} style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed]}>
+      <Pressable accessibilityLabel={strings(language.code).cancelCall} onPress={onCancel} style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed]}>
         <HangUpIcon />
       </Pressable>
     </View>
@@ -497,38 +497,47 @@ function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: num
   );
 }
 
-export function ReviewScreen({ review, onExit, backLabel = 'Home', eyebrow = 'CONVERSATION COMPLETE' }: {
+export function ReviewScreen({ review, onExit, language, backLabel, eyebrow }: {
   review: Review;
   onExit: () => void;
+  language: PracticeLanguage;
   backLabel?: string;
   eyebrow?: string;
 }) {
   const insets = useSafeAreaInsets();
-  const [showScore, setShowScore] = useState(false);
+  const t = strings(language.code);
   const { feedback, messages, score } = review;
-  if (showScore && score) return <ScoreScreen score={score} onBack={() => setShowScore(false)} onExit={onExit} exitLabel={`Back to ${backLabel.toLowerCase()}`} />;
+  const back = backLabel ?? t.home;
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
       <StatusBar style="dark" />
       <View style={styles.reviewHeader}>
-        <Pressable accessibilityLabel={`Back to ${backLabel}`} onPress={onExit} style={styles.reviewBack}>
-          <Text style={styles.reviewBackText}>‹  {backLabel}</Text>
+        <Pressable accessibilityLabel={`${t.back}: ${back}`} onPress={onExit} style={styles.reviewBack}>
+          <Text style={styles.reviewBackText}>‹  {back}</Text>
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
-        <Text style={styles.eyebrow}>{eyebrow}</Text>
-        <Text style={styles.title}>Call review</Text>
-        <CallReview feedback={feedback} messages={messages} />
-        {score ? (
-          <Pressable onPress={() => setShowScore(true)} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
-            <Text style={styles.buttonText}>Next: see my score  ›</Text>
-          </Pressable>
-        ) : (
-          <Pressable onPress={onExit} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
-            <Text style={styles.buttonText}>Back to {backLabel.toLowerCase()}</Text>
-          </Pressable>
-        )}
+        <Text style={styles.eyebrow}>{eyebrow ?? t.callComplete}</Text>
+        <Text style={styles.title}>{t.reviewTitle}</Text>
+        {score ? <CompactScore score={score} t={t} /> : null}
+        <CallReview feedback={feedback} messages={messages} t={t} />
       </ScrollView>
+    </View>
+  );
+}
+
+/** The call's score in two lines: the total with its label, then the three parts. */
+function CompactScore({ score, t }: { score: ConversationScore; t: Strings }) {
+  const parts: [string, number | null][] = [[t.accuracy, score.accuracy], [t.fluency, score.fluency], [t.vocabulary, score.vocabulary]];
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 }}>
+      <Text style={{ color: colors.purple, fontSize: 34, fontWeight: '900' }}>{score.overall}</Text>
+      <View style={styles.flex}>
+        <Text style={{ color: colors.ink, fontSize: 15, fontWeight: '800' }}>{t.scoreLabels[score.label] ?? score.label}</Text>
+        <Text style={{ color: colors.muted, fontSize: 13 }}>
+          {parts.map(([label, value]) => `${label} ${value ?? '–'}`).join(' · ')}
+        </Text>
+      </View>
     </View>
   );
 }

@@ -31,7 +31,8 @@ def score_conversation(learner_lines: list[str], feedback: dict) -> dict:
     replies = len(learner_lines)
     words = [word.lower() for line in learner_lines for word in WORD.findall(line)]
     unique_words = len(set(words))
-    corrections = len(feedback.get("corrections") or [])
+    # Count every mistake (several can sit in one sentence), as the review screen does.
+    corrections = sum(len(item.get("mistakes") or [item]) for item in feedback.get("corrections") or [])
     reviewed = bool(feedback.get("reviewed"))
 
     fluency = round(min(1.0, (len(words) / replies) / TARGET_WORDS_PER_REPLY) * 100) if replies else 0

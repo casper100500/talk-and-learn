@@ -1,5 +1,6 @@
 import difflib
 import json
+import random
 import re
 import threading
 import unicodedata
@@ -59,17 +60,32 @@ def system_prompt(language: str, briefing: str = "") -> str:
     return f"{prompt}\n\n{briefing}" if briefing else prompt
 
 
-def opening_prompt(language: str, briefing: str = "") -> str:
+# Fresh topics Mira proposes when a call opens; one is drawn at random so calls vary.
+OPENING_TOPICS = (
+    "a dream trip to Japan", "a holiday by the sea", "the best meal you have ever eaten",
+    "cooking a dish from your country", "a film you would watch again", "a series worth recommending",
+    "your ideal weekend", "a plan for next summer", "your first job", "a typical working day",
+    "a city you would like to live in", "a childhood memory", "a hobby you would like to start",
+    "a book or game that surprised you", "your favourite season", "shopping habits",
+    "a funny thing that happened recently", "sport and staying fit", "music you listen to",
+    "a gadget you could not live without", "a celebration or festival you love", "pets and animals",
+)
+
+
+def opening_prompt(language: str, briefing: str = "", topic: str = "") -> str:
+    topic = topic or random.choice(OPENING_TOPICS)
     prompt = (
         f"You are Mira, a friendly {language} tutor, and you have just started a voice call with a "
         f"learner practising {language}. Speak only in {language}, in simple words. Greet them warmly "
-        "and naturally, a little differently each time, then suggest two or three possible topics for "
-        "today and ask which they prefer, or whether they would rather talk about something else. "
-        "Choose topics they would enjoy: at most one follow-up on something they told you before, an "
-        "everyday situation that lets them practise forms they still get wrong, or something fresh "
-        "and interesting. At most three short sentences; your words are spoken aloud, so no lists, "
-        "markdown or emoji."
+        "and naturally and ask how it is going. Then propose today's topic, "
+        f"{topic}, with a concrete, inviting question about it. "
     )
+    if briefing:
+        prompt += (
+            "Then add briefly that you could also continue one subject from a previous call, "
+            "naming that subject concretely from the notes below. "
+        )
+    prompt += "At most three short sentences; your words are spoken aloud, so no lists, markdown or emoji."
     return f"{prompt}\n\n{briefing}" if briefing else prompt
 
 
@@ -152,7 +168,7 @@ def call_review_prompt(language: str) -> str:
         "and one entry per mistake: wrong = the shortest exact words from the learner's line that are "
         "wrong, right = what replaces them (empty for a word to remove; for a missing word, wrong = the "
         "word before the gap and right = that word plus the missing one), why = one short rule in "
-        f"English, category = one of {', '.join(MISTAKE_CATEGORIES)}. Return only JSON: "
+        f"simple {language} (at most 12 words), category = one of {', '.join(MISTAKE_CATEGORIES)}. Return only JSON: "
         '{"corrections": [{"line": <number>, "better": "<corrected line>", "mistakes": '
         '[{"wrong": "<words>", "right": "<words>", "why": "<rule>", "category": "<category>"}]}]}. '
         'Return {"corrections": []} if there are no mistakes.'
@@ -221,14 +237,13 @@ def summary_prompt(language: str) -> str:
     )
 
 
-def strengths_prompt(language: str) -> str:
+def overview_prompt(language: str) -> str:
     return (
-        f"You are a {language} teacher. Read what a learner said aloud in a practice call (speech "
-        "recognition, so ignore punctuation and misheard words). Return only JSON "
-        '{"summary": "<one short encouraging English sentence about the call and its topic>", '
-        '"strengths": ["<what they did well>", "<another>"]}: exactly two strengths, each a short '
-        f"English phrase naming something concrete they used correctly (a tense, a {language} "
-        "expression, a full answer), quoting their words where it helps. No praise without evidence."
+        f"You read what a learner said aloud in a {language} practice call (speech recognition, so "
+        "ignore misheard words). Return only JSON "
+        f'{{"title": "<the topic of the call in 2 to 5 {language} words, like a chat title>", '
+        f'"summary": "<one short, encouraging {language} sentence about the call>"}}. '
+        f"Write both in simple {language}."
     )
 
 
@@ -684,11 +699,11 @@ class OllamaTutor:
             return None
 
         def summarise() -> dict:
-            """A one-line summary and two strengths, asked alongside the review."""
+            """A short title and a one-line summary, asked alongside the review."""
             try:
                 data = json.loads(self._chat(
                     [
-                        {"role": "system", "content": strengths_prompt(language)},
+                        {"role": "system", "content": overview_prompt(language)},
                         {"role": "user", "content": "\n".join(f"Learner: {line}" for line in learner_lines)},
                     ],
                     timeout=REVIEW_TIMEOUT,
@@ -696,10 +711,9 @@ class OllamaTutor:
                     options={"temperature": 0.3},
                     model=review_model(),
                 ))
-                strengths = [str(s).strip() for s in data.get("strengths") or [] if str(s).strip()][:2]
-                return {"summary": str(data.get("summary") or "").strip(), "strengths": strengths}
+                return {"summary": str(data.get("summary") or "").strip(), "title": str(data.get("title") or "").strip()[:80]}
             except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
-                return {"summary": "", "strengths": []}
+                return {"summary": "", "title": ""}
 
         with ThreadPoolExecutor(max_workers=2) as pool:  # the summary does not wait for the review
             corrections, overview = pool.submit(review), pool.submit(summarise)
@@ -709,12 +723,12 @@ class OllamaTutor:
             return {
                 "summary": "The AI review could not run this time (the free models were busy). Your call was saved.",
                 "corrections": [],
-                "strengths": overview["strengths"],
+                "title": overview["title"],
                 "reviewed": False,
             }
         return {
-            "summary": overview["summary"] or "Good work completing the conversation.",
-            "strengths": overview["strengths"],
+            "summary": overview["summary"],
+            "title": overview["title"],
             "corrections": corrections,
             "reviewed": True,
         }
