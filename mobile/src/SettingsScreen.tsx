@@ -8,7 +8,10 @@ import { Flag } from './Flag';
 import { strings } from './i18n';
 import { LANGUAGES, PracticeLanguage } from './languages';
 import { colors, styles } from './theme';
-import { AiUsage, Level, User } from './types';
+import { AiUsage, ChatModels, Level, User } from './types';
+import * as SecureStore from 'expo-secure-store';
+import { modelLabel } from './ModelPicker';
+import { DETAILS_KEY, MODEL_KEY } from './TutorScreen';
 
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced'];
 const NATIVE = ['uk', 'ru', 'en', 'fr'];
@@ -21,10 +24,20 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
   const [usage, setUsage] = useState<AiUsage>();
   const [error, setError] = useState('');
   const [name, setName] = useState('');
+  const [models, setModels] = useState<ChatModels>();
+  const [model, setModel] = useState('');
+  const [details, setDetails] = useState(false);
 
   useEffect(() => {
     api<User>('/auth/me/', {}, token).then((me) => { setUser(me); setName(me.needs_name ? '' : me.first_name); }).catch((reason) => setError(String(reason?.message ?? reason)));
     api<AiUsage>('/tutor/usage/', {}, token).then(setUsage).catch(() => undefined);
+    Promise.all([api<ChatModels>('/tutor/models/', {}, token), SecureStore.getItemAsync(MODEL_KEY).catch(() => null)])
+      .then(([available, saved]) => {
+        setModels(available);
+        setModel(available.models.some((m) => m.name === saved) ? saved! : available.default);
+      })
+      .catch(() => undefined);
+    SecureStore.getItemAsync(DETAILS_KEY).then((value) => setDetails(value === 'on')).catch(() => undefined);
   }, [token]);
 
   function save(change: Partial<Pick<User, 'levels' | 'native_language' | 'first_name'>>) {
@@ -106,6 +119,39 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
             ))}
           </View>
         )}
+
+        {models && models.models.length > 1 && (
+          <View style={s.block}>
+            <Text style={s.label}>{t.aiModel}</Text>
+            {models.models.map((m) => (
+              <Pressable
+                key={m.name}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: model === m.name }}
+                onPress={() => { setModel(m.name); SecureStore.setItemAsync(MODEL_KEY, m.name).catch(() => undefined); }}
+                style={[s.choice, model === m.name && s.choiceOn]}
+              >
+                <View style={[s.radio, model === m.name && s.radioOn]} />
+                <Text style={[s.choiceText, styles.flex, model === m.name && s.choiceTextOn]} numberOfLines={1}>{modelLabel(m.name)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        <View style={s.block}>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: details }}
+            onPress={() => { const next = !details; setDetails(next); SecureStore.setItemAsync(DETAILS_KEY, next ? 'on' : 'off').catch(() => undefined); }}
+            style={[s.choice, details && s.choiceOn]}
+          >
+            <View style={[s.radio, { borderRadius: 4 }, details && s.radioOn]} />
+            <View style={styles.flex}>
+              <Text style={[s.choiceText, details && s.choiceTextOn]}>{t.callDetails}</Text>
+              <Text style={s.hint}>{t.callDetailsHint}</Text>
+            </View>
+          </Pressable>
+        </View>
 
         {usage && (
           <View style={s.block}>

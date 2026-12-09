@@ -193,6 +193,11 @@ class TutorTranscribeView(APIView):
         started = perf_counter()
         try:
             transcript = self.transcriber.transcribe(serializer.validated_data["audio"], serializer.validated_data["language"])
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 422:
+                # Whisper heard no words (silence or noise): not a fault, the phone just listens again.
+                return Response({"detail": "No speech heard.", "code": "no_speech"}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+            return Response({"detail": f"Speech transcription failed: {exc}"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return Response(
                 {"detail": f"Speech transcription failed: {exc}"},

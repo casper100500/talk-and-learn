@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, apiForm } from './api';
-import { BoltIcon, CloseIcon, HangUpIcon } from './Icons';
+import { CloseIcon, HangUpIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { useMiraVoice } from './miraVoice';
 import { CallReview } from './CallReview';
@@ -16,19 +16,18 @@ import { Strings, strings } from './i18n';
 import { colors, styles } from './theme';
 import { Flag } from './Flag';
 import { PracticeLanguage } from './languages';
-import { ModelPicker, modelLabel } from './ModelPicker';
+import { modelLabel } from './ModelPicker';
 import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, CallStart, FinishedConversation, Transcript, VoiceReply } from './types';
 
 export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
 
 const SUBTITLES_KEY = 'callSubtitles';
-const MODEL_KEY = 'chatModel';
-// Subtitles sit above the hang-up button (CAPTION_BOTTOM from the stage bottom) and stop
-// below the "Your turn" cue (which ends CUE_BOTTOM below the safe-area top).
-const CAPTION_BOTTOM = 134;
-const CUE_BOTTOM = 130;
+export const MODEL_KEY = 'chatModel';
+export const DETAILS_KEY = 'callDetails';
 // Longest the call rings while Mira's greeting is written; then she uses the fixed one.
 const OPENING_TIMEOUT_MS = 10000;
+const CALL_GOAL = 6;
+const CALL_GOAL_STEP = 3;
 const HANDS_FREE_KEY = 'handsFree';
 // Hands-free voice detection (loudness in dB from the recorder's metering).
 const HANDS_FREE_GAP_MS = 400; // after Mira stops, before the microphone opens (no echo)
@@ -78,16 +77,18 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [pendingReview, setPendingReview] = useState<Review>();
   const [error, setError] = useState('');
   const [subtitles, setSubtitles] = useState(false);
+  // Model name and step timings: only when the learner turned them on in Settings.
+  const [showDetails, setShowDetails] = useState(false);
   // Hands-free: the phone listens by itself after Mira speaks and sends when the learner pauses.
   const [handsFree, setHandsFree] = useState(false);
   const speech = useRef({ started: 0, heard: false, lastLoud: 0, floor: -60, sending: false });
   const [models, setModels] = useState<ChatModels>();
   const [chosenModel, setChosenModel] = useState('');
   const [lastModel, setLastModel] = useState('');
-  const [pickingModel, setPickingModel] = useState(false);
 
   useEffect(() => {
     SecureStore.getItemAsync(SUBTITLES_KEY).then((value) => setSubtitles(value === 'on')).catch(() => undefined);
+    SecureStore.getItemAsync(DETAILS_KEY).then((value) => setShowDetails(value === 'on')).catch(() => undefined);
     SecureStore.getItemAsync(HANDS_FREE_KEY).then((value) => setHandsFree(value === 'on')).catch(() => undefined);
     Promise.all([api<ChatModels>('/tutor/models/', {}, token), SecureStore.getItemAsync(MODEL_KEY).catch(() => null)])
       .then(([available, saved]) => {
@@ -97,12 +98,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       })
       .catch(() => undefined);
   }, [token]);
-
-  function pickModel(name: string) {
-    setChosenModel(name);
-    setPickingModel(false);
-    SecureStore.setItemAsync(MODEL_KEY, name).catch(() => undefined);
-  }
 
   // The label names the model that wrote Mira's last reply; before that, the one picked.
   const activeModel = lastModel || chosenModel;
@@ -263,7 +258,10 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         reviewWhileSayingGoodbye(result.conversation_id, updated);
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to process the recording.');
+      const message = reason instanceof Error ? reason.message : 'Unable to process the recording.';
+      // Silence or noise: hands-free simply listens again; tap mode says so briefly.
+      if (message === 'No speech heard.') setError(handsFree ? '' : t.noSpeech);
+      else setError(message);
     } finally {
       setStep(undefined);
       setProcessing(false);
@@ -326,7 +324,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   if (waitingForReview) return <PreparingReview t={t} />;
 
   const isRecording = recorderState.isRecording;
-  const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
   const wrapping = finishing || reviewing || !!pendingReview;
   // Subtitles: Mira's latest line, and what speech recognition heard from the learner before it.
   const lastMiraIndex = messages.map((message) => message.role).lastIndexOf('assistant');
@@ -341,21 +338,15 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         <Pressable accessibilityLabel="Leave call without review" onPress={confirmLeave} disabled={finishing} style={styles.callCloseButton}>
           <CloseIcon />
         </Pressable>
-        <View style={styles.callTopRight}>
-          <Pressable
-            accessibilityLabel={subtitles ? 'Hide subtitles' : 'Show subtitles'}
-            accessibilityState={{ selected: subtitles }}
-            onPress={toggleSubtitles}
-            style={[styles.ccButton, subtitles && styles.ccButtonOn]}
-          >
-            <Text style={[styles.ccButtonText, subtitles && styles.ccButtonTextOn]}>CC</Text>
-          </Pressable>
-          <View style={styles.callScorePill}>
-            <View style={styles.pillFlag}><Flag code={language.code} width={24} /></View>
-            <BoltIcon />
-            <Text accessibilityLabel={`${turnCount} replies so far`} style={styles.callScoreText}>{turnCount}</Text>
-          </View>
-        </View>
+        <CallProgress done={turnCount} />
+        <Pressable
+          accessibilityLabel={subtitles ? 'Hide subtitles' : 'Show subtitles'}
+          accessibilityState={{ selected: subtitles }}
+          onPress={toggleSubtitles}
+          style={[styles.ccButton, subtitles && styles.ccButtonOn]}
+        >
+          <Text style={[styles.ccButtonText, subtitles && styles.ccButtonTextOn]}>CC</Text>
+        </Pressable>
       </View>
 
       <View
@@ -363,18 +354,15 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         onLayout={(event) => setStage({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
       >
         {stage.height > 0 && <MiraAvatar state={avatarState} width={stage.width} height={stage.height} />}
-        <View style={[styles.callCueSlot, { top: insets.top + 74 }]}>
-          <CallCue state={avatarState} seconds={seconds} finishing={waitingForReview} />
-        </View>
         {subtitles && !thinking && !isRecording && miraLine ? (
           <View
-            style={[styles.captionBox, { maxHeight: Math.max(120, stage.height - CAPTION_BOTTOM - insets.top - CUE_BOTTOM) }]}
+            style={[styles.captionBox, { maxHeight: Math.max(100, stage.height * 0.34) }]}
             accessibilityLiveRegion="polite"
           >
-            {youLine ? <Text style={styles.captionYou} numberOfLines={2}>{t.you}: {youLine}</Text> : null}
+            {youLine ? <Text style={[styles.captionYou, { fontSize: 12 }]} numberOfLines={1}>{t.you}: {youLine}</Text> : null}
             {/* A long reply scrolls inside the box instead of growing over the cue and Mira. */}
             <ScrollView style={styles.captionScroll} showsVerticalScrollIndicator>
-              <Text style={styles.captionMira}>{miraLine}</Text>
+              <Text style={[styles.captionMira, { fontSize: 15, lineHeight: 20, fontWeight: '600' }]}>{miraLine}</Text>
             </ScrollView>
           </View>
         ) : null}
@@ -393,42 +381,13 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       </View>
 
       <View style={[styles.callPanel, { paddingBottom: insets.bottom + 18 }]}>
-        {activeModel ? (
-          <Pressable
-            accessibilityLabel={`Mira uses ${modelLabel(activeModel)}. Tap to change the model.`}
-            disabled={isRecording || processing || wrapping}
-            onPress={() => setPickingModel(true)}
-            style={styles.modelChip}
-          >
-            <Text style={styles.modelChipText}>
-              Model: {modelLabel(activeModel)}{chosenModel && chosenModel !== activeModel ? ` → ${modelLabel(chosenModel)} next` : ''}  ▾
-            </Text>
-          </Pressable>
+        {showDetails ? (
+          <View style={{ gap: 4 }}>
+            {activeModel ? <Text style={{ color: '#8E89B3', fontSize: 11, textAlign: 'center' }} numberOfLines={1}>{modelLabel(activeModel)}</Text> : null}
+            <StepLights labels={t.lights} step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
+          </View>
         ) : null}
-        <ModelPicker
-          visible={pickingModel}
-          models={models}
-          current={chosenModel}
-          onPick={pickModel}
-          onClose={() => setPickingModel(false)}
-        />
-        <StepLights labels={t.lights} step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
-        {error ? <Text style={styles.callError}>{error}</Text> : null}
-        <View style={{ flexDirection: 'row', alignSelf: 'center', borderRadius: 18, backgroundColor: '#2A2847', padding: 3 }}>
-          {[false, true].map((on) => (
-            <Pressable
-              key={String(on)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: handsFree === on }}
-              onPress={() => switchHandsFree(on)}
-              style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 15, backgroundColor: handsFree === on ? '#7C5CFF' : 'transparent' }}
-            >
-              <Text style={{ color: handsFree === on ? '#FFF' : '#B9B4D6', fontSize: 13, fontWeight: '800' }}>
-                {on ? t.handsFree : t.tapMode}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        {error ? <Text style={[styles.callError, { fontSize: 12, padding: 6 }]} numberOfLines={2}>{error}</Text> : null}
         <MicButton
           mode={isRecording ? 'recording' : thinking || speaking || wrapping || ringing ? 'waiting' : 'idle'}
           level={micLevel(recorderState.metering)}
@@ -436,6 +395,21 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           label={isRecording ? (handsFree ? t.listeningHandsFree : t.tapToSend) : handsFree && !thinking && !speaking && !wrapping && !ringing ? t.handsFreeReady : ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}
           onPress={isRecording ? stopAndSend : startRecording}
         />
+        <View style={{ flexDirection: 'row', alignSelf: 'center', borderRadius: 16, backgroundColor: '#2A2847', padding: 3 }}>
+          {[false, true].map((on) => (
+            <Pressable
+              key={String(on)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: handsFree === on }}
+              onPress={() => switchHandsFree(on)}
+              style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 13, backgroundColor: handsFree === on ? '#7C5CFF' : 'transparent' }}
+            >
+              <Text style={{ color: handsFree === on ? '#FFF' : '#B9B4D6', fontSize: 12, fontWeight: '800' }}>
+                {on ? t.handsFree : t.tapMode}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -471,6 +445,19 @@ function StepLights({ labels, step, timing, voicePreparing, voiceMs }: {
           <Text style={{ color: 'rgba(201,184,242,0.7)', fontSize: 10, fontWeight: '700', width: 44 }}>{label}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Duolingo-style call progress: 6 replies to start with, 3 more each time the call goes on. */
+function CallProgress({ done }: { done: number }) {
+  const goal = done <= CALL_GOAL ? CALL_GOAL : CALL_GOAL + Math.ceil((done - CALL_GOAL) / CALL_GOAL_STEP) * CALL_GOAL_STEP;
+  return (
+    <View accessibilityLabel={`${done} of ${goal}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12 }}>
+      <View style={{ flex: 1, height: 12, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
+        <View style={{ width: `${Math.min(100, (done / goal) * 100)}%`, height: '100%', borderRadius: 6, backgroundColor: '#58CC02' }} />
+      </View>
+      <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 }}>{done}/{goal}</Text>
     </View>
   );
 }
@@ -519,49 +506,6 @@ function CallingScreen({ language, onCancel }: { language: PracticeLanguage; onC
       <Pressable accessibilityLabel={strings(language.code).cancelCall} onPress={onCancel} style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed]}>
         <HangUpIcon />
       </Pressable>
-    </View>
-  );
-}
-
-/** Wordless cue above Mira: sound waves while she talks, dots while she thinks, a timer while listening. */
-function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: number; finishing: boolean }) {
-  const pulse = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 380, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 380, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
-
-  if (state === 'idle') {
-    return <View style={styles.callCue}><Text style={styles.callCueText}>Your turn</Text></View>;
-  }
-  if (state === 'listening') {
-    return <View style={[styles.callCue, styles.callCueListening]}><View style={styles.recDot} /><Text style={styles.callCueText}>Listening · {seconds}s</Text></View>;
-  }
-  if (state === 'thinking') {
-    return (
-      <View style={styles.callCue}>
-        {[0, 1, 2].map((dot) => (
-          <Animated.View key={dot} style={[styles.cueDot, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: dot === 1 ? [1, 0.3] : [0.3, 1] }) }]} />
-        ))}
-        {finishing && <Text style={styles.callCueText}>  Preparing review</Text>}
-      </View>
-    );
-  }
-  return (
-    <View style={styles.callCue}>
-      {[0.5, 1, 0.7, 1, 0.5].map((base, bar) => (
-        <Animated.View
-          key={bar}
-          style={[styles.cueBar, { transform: [{ scaleY: pulse.interpolate({ inputRange: [0, 1], outputRange: bar % 2 ? [base, 0.35] : [0.35, base] }) }] }]}
-        />
-      ))}
     </View>
   );
 }

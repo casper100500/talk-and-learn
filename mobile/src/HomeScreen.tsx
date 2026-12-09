@@ -9,7 +9,7 @@ import { Flag } from './Flag';
 import { ChartIcon, FlameIcon, PencilIcon, VideoIcon } from './Icons';
 import { PracticeLanguage } from './languages';
 import { styles } from './theme';
-import { AiUsage, Progress, User } from './types';
+import { Progress, User } from './types';
 
 type Activity = 'calls' | 'practice' | 'progress';
 
@@ -23,12 +23,10 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage, onSettin
 }) {
   const insets = useSafeAreaInsets();
   const [progress, setProgress] = useState<Progress>();
-  const [usage, setUsage] = useState<AiUsage>();
   const [nickname, setNickname] = useState('');
 
   useEffect(() => {
     api<Progress>(`/progress/?language=${language.code}`, {}, token).then(setProgress).catch(() => undefined);
-    api<AiUsage>('/tutor/usage/', {}, token).then(setUsage).catch(() => undefined);
     api<User>('/auth/me/', {}, token).then((me) => setNickname(me.needs_name ? '' : me.first_name)).catch(() => undefined);
   }, [token, language.code]);
 
@@ -48,13 +46,6 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage, onSettin
           <Text style={styles.languageChipText}>▾</Text>
         </Pressable>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {usage?.requests !== null && usage?.requests !== undefined ? (
-            <Pressable accessibilityLabel={`${t.usageTitle}: ${usage.requests}`} onPress={onSettings} style={styles.streakPill}>
-              <Text style={[styles.languageChipText, usage.rate_limited ? { color: '#FDBA74' } : null]}>
-                ⚡ {usage.requests}{usage.daily_limit ? `/${usage.daily_limit}` : ''}
-              </Text>
-            </Pressable>
-          ) : null}
           <View accessibilityLabel={`${progress?.streak_days ?? 0} day streak`} style={styles.streakPill}>
             <FlameIcon />
             <Text style={styles.languageChipText}>{progress?.streak_days ?? 0}</Text>
