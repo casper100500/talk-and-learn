@@ -97,6 +97,62 @@ def line_review_prompt(language: str) -> str:
     )
 
 
+def call_review_prompt(language: str) -> str:
+    """Whole-call review for hosted models, which handle long JSON and see the context."""
+    return (
+        f"You are an expert {language} teacher reviewing what a learner said during a spoken practice "
+        "call. Each learner line was written down by speech recognition: ignore punctuation, capital "
+        "letters, filler words, repeated words, names, words in another language used on purpose, and "
+        "words that are probably recognition errors (do not guess what the learner meant). Informal "
+        f"spoken {language} is fine. The speaker's gender is unknown, so never change agreement with "
+        "the speaker. Find every real grammar or vocabulary mistake: verb tense and form, gender and "
+        "articles, prepositions, agreement, word order, wrong or unnatural word choice. For each "
+        "learner line with at least one mistake, return the whole line corrected (change nothing else) "
+        "and one entry per mistake. Return only JSON: "
+        '{"corrections": [{"line": <number>, "better": "<corrected line>", "mistakes": '
+        '[{"wrong": "<words>", "right": "<words>", "why": "<one short English sentence>"}]}]}. '
+        'Return {"corrections": []} if there are no mistakes.'
+    )
+
+
+def corrections_check_prompt(language: str) -> str:
+    return (
+        f"You are a strict {language} teacher double-checking corrections another teacher proposed for "
+        "lines a learner said aloud (written by speech recognition). A correction is valid only if the "
+        f"learner's line really has that mistake and the corrected line is correct, natural {language}. "
+        "It is not valid if it only changes punctuation or capitals, switches agreement with the "
+        "speaker's gender, or replaces a word that was probably misheard with a guess about what the "
+        'learner meant. Return only JSON {"valid": [numbers of the valid corrections]}.'
+    )
+
+
+MAX_CALL_CORRECTIONS = 8
+REVIEW_REASONING = "medium"  # the review is not real-time: let the model think
+
+
+def call_corrections(lines: list[str], data: dict) -> list[dict]:
+    """The proposed corrections that point at a real learner line and actually change it."""
+    items = []
+    for entry in (data.get("corrections") if isinstance(data, dict) else None) or []:
+        if not isinstance(entry, dict):
+            continue
+        number = entry.get("line")
+        if not isinstance(number, int) or not 1 <= number <= len(lines):
+            continue
+        original = lines[number - 1].strip()
+        better = str(entry.get("better") or "").strip()
+        mistakes = [m for m in entry.get("mistakes") or [] if isinstance(m, dict) and m.get("wrong") and m.get("right")]
+        if not better or normalize_text(better) == normalize_text(original):
+            continue
+        if IMPOSSIBLE_FRENCH.search(normalize_text(better)) and not IMPOSSIBLE_FRENCH.search(normalize_text(original)):
+            continue
+        explanation = " ".join(
+            f"{m['wrong']} → {m['right']}: {str(m.get('why') or '').strip()}".strip().rstrip(":") for m in mistakes
+        ) or str(entry.get("explanation") or "").strip()
+        items.append({"original": original, "better": better, "explanation": explanation})
+    return items[:MAX_CALL_CORRECTIONS]
+
+
 def summary_prompt(language: str) -> str:
     return (
         f"In one short, encouraging English sentence, sum up how this {language} learner did in "
@@ -185,9 +241,11 @@ class OllamaTutor:
         json_format: bool = False,
         options: dict | None = None,
         model: str | None = None,
+        reasoning: str = "minimal",
     ) -> str:
+        """reasoning: how long a hosted model may think first (OpenRouter only)."""
         if uses_openrouter():
-            return self._openrouter_chat(messages, timeout, json_format, options, model)
+            return self._openrouter_chat(messages, timeout, json_format, options, model, reasoning)
         model = model or default_chat_model()
         self._last.used = ("ollama", model)
         # think=False: thinking models (qwen3) would otherwise reason for seconds before a
@@ -202,7 +260,13 @@ class OllamaTutor:
         return response.json()["message"]["content"]
 
     def _openrouter_chat(
-        self, messages: list[dict], timeout: int, json_format: bool, options: dict | None, model: str | None
+        self,
+        messages: list[dict],
+        timeout: int,
+        json_format: bool,
+        options: dict | None,
+        model: str | None,
+        reasoning: str = "minimal",
     ) -> str:
         """Same contract as the Ollama call, through OpenRouter's OpenAI-compatible API."""
         if not settings.OPENROUTER_API_KEY:
@@ -210,7 +274,7 @@ class OllamaTutor:
         model = model or default_chat_model()
         # Least possible thinking, like think=False for Ollama (some free models cannot turn it
         # off), and no reasoning text in the answer.
-        payload = {"model": model, "messages": messages, "reasoning": {"effort": "minimal", "exclude": True}}
+        payload = {"model": model, "messages": messages, "reasoning": {"effort": reasoning, "exclude": True}}
         fallbacks = [m for m in settings.OPENROUTER_FALLBACK_MODELS if m != model]
         if fallbacks:
             payload["models"] = [model, *fallbacks][:3]  # OpenRouter accepts at most 3
@@ -415,6 +479,8 @@ class OllamaTutor:
 
         reviewed is False only when Ollama could not be reached at all, so accuracy is not scored.
         """
+        if uses_openrouter():
+            return self._call_feedback(conversation)
         language = get_language(conversation.language).name
         learner_lines = [
             turn.content
@@ -454,6 +520,90 @@ class OllamaTutor:
         if not answered:
             return {
                 "summary": "Conversation completed. Start the AI tutor to generate detailed corrections.",
+                "corrections": [],
+                "reviewed": False,
+            }
+        return {
+            "summary": summary or "Good work completing the conversation.",
+            "corrections": corrections,
+            "reviewed": True,
+        }
+
+
+    def _review_call(self, language: str, turns: list) -> list[dict]:
+        """All mistakes of the call in one request, then one request to double-check them."""
+        lines, numbered, tutor_said = [], [], ""
+        for turn in turns:
+            if turn.role == "assistant":
+                tutor_said = turn.content
+                continue
+            lines.append(turn.content)
+            numbered.append(f"{len(lines)}. (tutor had said: {tutor_said})\n   Learner: {turn.content}")
+        if not lines:
+            return []
+        data = json.loads(self._chat(
+            [{"role": "system", "content": call_review_prompt(language)}, {"role": "user", "content": "\n".join(numbered)}],
+            timeout=REVIEW_TIMEOUT,
+            json_format=True,
+            options={"temperature": 0},
+            model=review_model(),
+            reasoning=REVIEW_REASONING,
+        ))
+        corrections = call_corrections(lines, data)
+        if not corrections:
+            return []
+        proposed = "\n".join(
+            f"{i}. Learner said: {c['original']}\n   Proposed: {c['better']}\n   Why: {c['explanation']}"
+            for i, c in enumerate(corrections, start=1)
+        )
+        try:
+            verdict = json.loads(self._chat(
+                [{"role": "system", "content": corrections_check_prompt(language)}, {"role": "user", "content": proposed}],
+                timeout=REVIEW_TIMEOUT,
+                json_format=True,
+                options={"temperature": 0},
+                model=review_model(),
+                reasoning=REVIEW_REASONING,
+            ))
+            valid = {n for n in verdict.get("valid") or [] if isinstance(n, int)}
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
+            return corrections  # the check could not run: keep the reviewer's answer
+        return [c for i, c in enumerate(corrections, start=1) if i in valid]
+
+    def _call_feedback(self, conversation: Conversation) -> dict:
+        language = get_language(conversation.language).name
+        turns = list(conversation.turns.order_by("created_at", "id"))
+        learner_lines = [turn.content for turn in turns if turn.role == "user"]
+
+        def review():
+            for _attempt in range(2):  # free models are sometimes busy: one retry
+                try:
+                    return self._review_call(language, turns)
+                except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
+                    continue
+            return None
+
+        def summarise():
+            try:
+                return self._chat(
+                    [
+                        {"role": "system", "content": summary_prompt(language)},
+                        {"role": "user", "content": "\n".join(f"Learner: {line}" for line in learner_lines)},
+                    ],
+                    timeout=REVIEW_TIMEOUT,
+                    options={"temperature": 0.3},
+                    model=review_model(),
+                ).strip()
+            except (httpx.HTTPError, KeyError, TypeError, ValueError):
+                return ""
+
+        with ThreadPoolExecutor(max_workers=2) as pool:  # the summary does not wait for the review
+            corrections, summary = pool.submit(review), pool.submit(summarise)
+            corrections, summary = corrections.result(), summary.result()
+        if corrections is None:
+            # Never present a failed review as "no mistakes".
+            return {
+                "summary": "The AI review could not run this time (the free models were busy). Your call was saved.",
                 "corrections": [],
                 "reviewed": False,
             }

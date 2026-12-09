@@ -1,0 +1,70 @@
+import json
+from unittest.mock import patch
+
+import httpx
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+
+from .models import Conversation
+from .services import OllamaTutor, call_corrections
+
+
+@override_settings(LLM_PROVIDER="openrouter", OPENROUTER_API_KEY="test-key", OPENROUTER_REVIEW_MODEL="vendor/review")
+class WholeCallReviewTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user(email="rev@example.com", password="x")
+        self.call = Conversation.objects.create(user=user, language="fr")
+        self.call.turns.create(role="assistant", content="Tu jouais à quoi ?")
+        self.call.turns.create(role="user", content="Je le fais quand j'ai été petit.")
+        self.call.turns.create(role="user", content="Je voudrais parler sur Mario.")
+
+    def answer(self, messages, **kwargs):
+        system = messages[0]["content"]
+        if "double-checking" in system:
+            return json.dumps({"valid": [1]})
+        if "reviewing what a learner said" in system:
+            return json.dumps({"corrections": [
+                {"line": 1, "better": "Je le faisais quand j'étais petit.", "mistakes": [
+                    {"wrong": "je le fais", "right": "je le faisais", "why": "Past habit."},
+                    {"wrong": "j'ai été", "right": "j'étais", "why": "Past state."},
+                ]},
+                {"line": 2, "better": "Je voudrais parler de Mario.", "mistakes": [
+                    {"wrong": "sur", "right": "de", "why": "parler de."},
+                ]},
+            ]})
+        return "Well done."
+
+    def test_all_mistakes_of_a_line_are_kept_and_unconfirmed_ones_dropped(self):
+        with patch.object(OllamaTutor, "_chat", side_effect=self.answer) as chat:
+            feedback = OllamaTutor().feedback(self.call)
+        self.assertTrue(feedback["reviewed"])
+        self.assertEqual([c["better"] for c in feedback["corrections"]], ["Je le faisais quand j'étais petit."])
+        self.assertIn("je le fais → je le faisais", feedback["corrections"][0]["explanation"])
+        self.assertIn("j'ai été → j'étais", feedback["corrections"][0]["explanation"])
+        review_call = next(c for c in chat.call_args_list if "reviewing" in c.args[0][0]["content"])
+        self.assertEqual(review_call.kwargs["reasoning"], "medium")
+        self.assertIn("tutor had said: Tu jouais à quoi ?", review_call.args[0][1]["content"])
+
+    def test_a_failed_review_is_not_shown_as_no_mistakes(self):
+        def busy(messages, **kwargs):
+            if "reviewing" in messages[0]["content"]:
+                raise httpx.ConnectError("busy")
+            return "Well done."
+
+        with patch.object(OllamaTutor, "_chat", side_effect=busy) as chat:
+            feedback = OllamaTutor().feedback(self.call)
+        self.assertFalse(feedback["reviewed"])
+        self.assertEqual(sum("reviewing" in c.args[0][0]["content"] for c in chat.call_args_list), 2)  # retried once
+
+    def test_corrections_must_point_at_a_real_line_and_change_it(self):
+        lines = ["Je vais au maison.", "Oui."]
+        data = {"corrections": [
+            {"line": 7, "better": "x", "mistakes": []},
+            {"line": 2, "better": "oui", "mistakes": []},
+            {"line": 1, "better": "Je vais à la maison.", "mistakes": [{"wrong": "au", "right": "à la", "why": "maison is feminine."}]},
+        ]}
+        self.assertEqual(call_corrections(lines, data), [{
+            "original": "Je vais au maison.",
+            "better": "Je vais à la maison.",
+            "explanation": "au → à la: maison is feminine.",
+        }])
