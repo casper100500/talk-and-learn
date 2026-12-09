@@ -355,7 +355,9 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   return (
     <View style={styles.callPage}>
       <StatusBar style="light" />
-      <View style={[styles.callTopBar, { paddingTop: insets.top + 10 }]}>
+      {/* Top: close, progress, CC; under the progress bar the three step lights. */}
+      <View style={{ position: 'absolute', zIndex: 10, top: 0, left: 0, right: 0, paddingTop: insets.top + 10, gap: 8 }}>
+      <View style={[styles.callTopBar, { position: 'relative' }]}>
         <Pressable accessibilityLabel="Leave call without review" onPress={confirmLeave} disabled={finishing} style={styles.callCloseButton}>
           <CloseIcon />
         </Pressable>
@@ -368,6 +370,10 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         >
           <Text style={[styles.ccButtonText, subtitles && styles.ccButtonTextOn]}>CC</Text>
         </Pressable>
+      </View>
+      <View style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, backgroundColor: 'rgba(10,8,24,0.45)' }}>
+        <StepLights labels={t.lights} step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
+      </View>
       </View>
 
       <View
@@ -390,11 +396,8 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       </View>
 
       <View style={[styles.callPanel, { paddingTop: 12, gap: 6, paddingBottom: insets.bottom + 8 }]}>
-        {showDetails ? (
-          <View style={{ gap: 4 }}>
-            {activeModel ? <Text style={{ color: '#8E89B3', fontSize: 11, textAlign: 'center' }} numberOfLines={1}>{modelLabel(activeModel)}</Text> : null}
-            <StepLights labels={t.lights} step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
-          </View>
+        {showDetails && activeModel ? (
+          <Text style={{ color: '#8E89B3', fontSize: 11, textAlign: 'center' }} numberOfLines={1}>{modelLabel(activeModel)}</Text>
         ) : null}
         {error ? <Text style={[styles.callError, { fontSize: 12, padding: 6 }]} numberOfLines={2}>{error}</Text> : null}
         {/* Hang up on the left of the microphone, like a phone call; the mode switch on the right. */}
@@ -414,7 +417,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           <MicButton
             mode={isRecording ? 'recording' : thinking || speaking || wrapping || ringing ? 'waiting' : 'idle'}
             level={micLevel(recorderState.metering)}
-            busy={thinking || waitingForReview}
             label={isRecording ? (handsFree ? t.listeningHandsFree : t.tapToSend) : handsFree && !thinking && !speaking && !wrapping && !ringing ? t.handsFreeReady : ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}
             onPress={isRecording ? stopAndSend : () => { startRecording(); }}
           />
@@ -469,7 +471,7 @@ function StepLights({ labels, step, timing, voicePreparing, voiceMs }: {
       {lights.map(({ label, running, done }) => (
         <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: running ? '#FFC93C' : done && timing ? '#58CC02' : 'rgba(255,255,255,0.18)' }} />
-          <Text style={{ color: 'rgba(201,184,242,0.7)', fontSize: 10, fontWeight: '700', width: 44 }}>{label}</Text>
+          <Text style={{ color: 'rgba(230,222,255,0.9)', fontSize: 10, fontWeight: '700', width: 44 }}>{label}</Text>
         </View>
       ))}
     </View>
