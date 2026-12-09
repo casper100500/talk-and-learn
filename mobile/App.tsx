@@ -13,6 +13,7 @@ import { PracticeScreen } from './src/PracticeScreen';
 import { ProgressScreen } from './src/ProgressScreen';
 import { styles } from './src/theme';
 import { CallsScreen } from './src/CallsScreen';
+import { SettingsScreen } from './src/SettingsScreen';
 import { TutorScreen } from './src/TutorScreen';
 import { Screen, User } from './src/types';
 
@@ -101,7 +102,8 @@ export default function App() {
       return <PracticeScreen token={token} language={language} onExit={home} onCall={() => setScreen('call')} />;
     }
     if (screen === 'progress') return <ProgressScreen token={token} language={language} onExit={home} />;
-    return <HomeScreen token={token} language={language} onOpen={setScreen} onChangeLanguage={() => setScreen('language')} />;
+    if (screen === 'settings') return <SettingsScreen token={token} language={language} onExit={home} />;
+    return <HomeScreen token={token} language={language} onOpen={setScreen} onChangeLanguage={() => setScreen('language')} onSettings={() => setScreen('settings')} />;
   }
 
   return (

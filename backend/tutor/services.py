@@ -46,7 +46,8 @@ def system_prompt(language: str, briefing: str = "") -> str:
     prompt = (
         f"You are Mira, a friendly {language} tutor on a voice call. The learner is practising "
         f"{language} and chooses the topic, so follow their lead. Speak only in {language}. "
-        "Your words are spoken aloud: reply in one to three short, simple sentences with no "
+        "Your words are spoken aloud: reply in one to three short sentences, matching the "
+        "learner's level described below, with no "
         "markdown, lists, or emoji. The learner's words come from automatic speech recognition, "
         "so names may be misspelled and a strange word is often a recognition error: assume the "
         "most likely meaning and keep the conversation going instead of asking about that word. "
@@ -76,11 +77,11 @@ def opening_prompt(language: str, briefing: str = "", topic: str = "") -> str:
     topic = topic or random.choice(OPENING_TOPICS)
     prompt = (
         f"You are Mira, a friendly {language} tutor, and you have just started a voice call with a "
-        f"learner practising {language}. Speak only in {language}, in simple words. Greet them warmly "
+        f"learner practising {language}. Speak only in {language}, at the learner's level. Greet them warmly "
         "and naturally and ask how it is going. Then propose today's topic, "
         f"{topic}, with a concrete, inviting question about it. "
     )
-    if briefing:
+    if "What you remember" in briefing:
         prompt += (
             "Then add briefly that you could also continue one subject from a previous call, "
             "naming that subject concretely from the notes below. "
@@ -320,6 +321,20 @@ def line_correction(line: str, data: dict) -> dict | None:
     return {"original": line.strip(), "better": better, "explanation": explanation}
 
 
+def count_request(provider: str, rate_limited: bool = False) -> None:
+    """Add one request (or one "too many requests" answer) to today's usage counter."""
+    from django.db.models import F
+
+    from .models import AiUsage
+
+    try:
+        usage, _ = AiUsage.objects.get_or_create(day=timezone.localdate(), provider=provider)
+        field = "rate_limited" if rate_limited else "requests"
+        AiUsage.objects.filter(id=usage.id).update(**{field: F(field) + 1})
+    except Exception:  # counting must never break a call
+        pass
+
+
 class OllamaTutor:
     def _chat(
         self,
@@ -371,12 +386,17 @@ class OllamaTutor:
         if "temperature" in options:
             payload["temperature"] = options["temperature"]
         # No max_tokens: on thinking models it also caps the reasoning and can leave no answer.
-        response = httpx.post(
-            f"{settings.OPENROUTER_URL}/chat/completions",
-            json=payload,
-            headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}", "X-Title": "Talk and Learn"},
-            timeout=timeout,
-        )
+        try:
+            response = httpx.post(
+                f"{settings.OPENROUTER_URL}/chat/completions",
+                json=payload,
+                headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}", "X-Title": "Talk and Learn"},
+                timeout=timeout,
+            )
+        finally:
+            count_request("openrouter")
+        if response.status_code == 429:
+            count_request("openrouter", rate_limited=True)
         response.raise_for_status()
         data = response.json()
         content = data["choices"][0]["message"]["content"]

@@ -1,265 +1,369 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from './api';
-import { Button } from './Button';
-import { Flag } from './Flag';
+import { Strings, strings } from './i18n';
 import { PracticeLanguage } from './languages';
-import { styles } from './theme';
-import { PracticeExercise, PracticeSession } from './types';
+import { InlineToken, inlineDiff } from './textDiff';
+import { colors, styles } from './theme';
+import { BuildItem, ChoiceItem, Progress, Quiz, User } from './types';
 
-const BLANK = '____';
+// The learner's approved colours, as in the call review.
+const RED = '#FF3B30';
+const GREEN = '#22C55E';
+const PASS_AT = 0.7;
 
-function same(a: string, b: string): boolean {
-  const clean = (text: string) => text.toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ').trim();
-  return clean(a) === clean(b);
+/** Same comparison as the backend: case, apostrophes, punctuation and spacing do not matter. */
+function normalize(text: string): string {
+  return text.normalize('NFC').toLowerCase().replace(/’/g, "'").replace(/[.,!?;:«»"()]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-/** Tap-to-answer practice built from the learner's own call mistakes. */
-export function PracticeScreen({ token, language, onExit, onCall }: {
+function record(token: string, language: string, kind: 'gap' | 'order', prompt: string, answer: string, expected: string, correct: boolean, mistakeId: number | null) {
+  api('/practice/attempts/', {
+    method: 'POST',
+    body: JSON.stringify({ language, kind, source: 'quiz', prompt, answer, expected, is_correct: correct, mistake_id: mistakeId }),
+  }, token).catch(() => undefined);
+}
+
+/** Practice menu: pick an AI quiz (A/B/C/D or sentence building), written for the learner's level. */
+export function PracticeScreen({ token, language, onExit }: {
   token: string;
   language: PracticeLanguage;
   onExit: () => void;
-  onCall: () => void;
+  onCall?: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [session, setSession] = useState<PracticeSession>();
-  const [index, setIndex] = useState(0);
-  const [correct, setCorrect] = useState(0);
+  const t = strings(language.code);
+  const [quiz, setQuiz] = useState<Quiz>();
+  const [loading, setLoading] = useState<Quiz['kind']>();
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(0);
+  const [native, setNative] = useState('uk');
 
-  const load = useCallback(() => {
-    setSession(undefined);
+  useEffect(() => {
+    api<Progress>(`/progress/?language=${language.code}`, {}, token).then((p) => setSaved(p.mistakes.saved)).catch(() => undefined);
+    api<User>('/auth/me/', {}, token).then((user) => setNative(user.native_language)).catch(() => undefined);
+  }, [token, language.code]);
+
+  async function start(kind: Quiz['kind']) {
+    setLoading(kind);
     setError('');
-    setIndex(0);
-    setCorrect(0);
-    api<PracticeSession>(`/practice/session/?language=${language.code}`, {}, token)
-      .then(setSession)
-      .catch((reason) => setError(reason instanceof Error ? reason.message : 'Unable to load practice.'));
-  }, [language.code, token]);
-
-  useEffect(load, [load]);
-
-  const exercises = session?.exercises ?? [];
-  const exercise = exercises[index];
-
-  return (
-    <View style={[styles.app, { paddingTop: insets.top }]}>
-      <StatusBar style="dark" />
-      <View style={styles.reviewHeader}>
-        <Pressable accessibilityLabel="Back to home" onPress={onExit} style={styles.reviewBack}>
-          <Text style={styles.reviewBackText}>‹  Home</Text>
-        </Pressable>
-      </View>
-      {error ? (
-        <View style={styles.centered}><Text style={styles.error}>{error}</Text></View>
-      ) : !session ? (
-        <ActivityIndicator style={styles.centered} />
-      ) : exercises.length === 0 ? (
-        <View style={[styles.voiceReportPage, styles.flex]}>
-          <View style={styles.completeCard}>
-            <View style={styles.flagFrame}><Flag code={language.code} width={48} /></View>
-            <Text style={styles.heroTitle}>Nothing to practise yet</Text>
-            <Text style={[styles.heroText, { textAlign: 'center' }]}>
-              Have a video call in {language.name}. The mistakes from its review will turn into exercises here.
-            </Text>
-          </View>
-          <Button label="Call Mira" onPress={onCall} />
-        </View>
-      ) : !exercise ? (
-        <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
-          <View style={styles.completeCard}>
-            <Text style={styles.completeIcon}>✓</Text>
-            <Text style={styles.heroTitle}>Practice complete</Text>
-            <Text style={styles.scoreValue}>{correct} / {exercises.length}</Text>
-            <Text style={styles.heroText}>
-              {session.mistakes_saved
-                ? `${session.mistakes_saved} mistake${session.mistakes_saved === 1 ? '' : 's'} from your ${language.name} calls. The ones you still get wrong come back first.`
-                : 'These sentences came from lessons. Your own call mistakes will appear here after your next reviewed call.'}
-            </Text>
-          </View>
-          <Button label="Practise again" onPress={load} />
-          <Pressable onPress={onExit}><Text style={styles.link}>Back to home</Text></Pressable>
-        </ScrollView>
-      ) : (
-        <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
-          <View style={styles.headerRow}>
-            <Text style={styles.meta}>{index + 1} of {exercises.length}{exercise.source === 'call' ? ' · from your call' : ' · lesson'}</Text>
-            <Text style={styles.meta}>{correct} correct</Text>
-          </View>
-          <View style={styles.scoreTrack}>
-            <View style={[styles.scoreFill, { width: `${(index / exercises.length) * 100}%` }]} />
-          </View>
-          <ExerciseCard
-            key={exercise.key}
-            exercise={exercise}
-            token={token}
-            language={language}
-            onDone={(wasCorrect) => {
-              if (wasCorrect) setCorrect((value) => value + 1);
-              setIndex((value) => value + 1);
-            }}
-          />
-        </ScrollView>
-      )}
-    </View>
-  );
-}
-
-function ExerciseCard({ exercise, token, language, onDone }: {
-  exercise: PracticeExercise;
-  token: string;
-  language: PracticeLanguage;
-  onDone: (wasCorrect: boolean) => void;
-}) {
-  const [choice, setChoice] = useState<string>();
-  const [placed, setPlaced] = useState<number[]>([]); // indexes into exercise.tiles
-  const [result, setResult] = useState<boolean>();
-
-  const tiles = exercise.tiles ?? [];
-  const answer = exercise.kind === 'order' ? placed.map((i) => tiles[i]).join(' ') : choice ?? '';
-  const ready = exercise.kind === 'order' ? placed.length === tiles.length : choice !== undefined;
-  const checked = result !== undefined;
-
-  function check() {
-    const isCorrect = same(answer, exercise.answer);
-    setResult(isCorrect);
-    api('/practice/attempts/', {
-      method: 'POST',
-      body: JSON.stringify({
-        language: language.code,
-        kind: exercise.kind,
-        source: exercise.source,
-        mistake_id: exercise.mistake_id,
-        exercise_id: exercise.exercise_id,
-        prompt: exercise.sentence ?? exercise.instruction,
-        answer,
-        expected: exercise.answer,
-        is_correct: isCorrect,
-      }),
-    }, token).catch(() => undefined); // practice keeps working if recording fails
+    try {
+      setQuiz(await api<Quiz>('/practice/quiz/', { method: 'POST', body: JSON.stringify({ language: language.code, kind }) }, token));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to write the quiz.');
+    } finally {
+      setLoading(undefined);
+    }
   }
 
-  function reportWrong() {
-    if (!exercise.mistake_id) return;
-    Alert.alert(
-      'Remove this correction?',
-      `"${exercise.better}" will not be practised again. Use this when the review's correction is wrong.`,
-      [
-        { text: 'Keep', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            api(`/practice/mistakes/${exercise.mistake_id}/`, { method: 'DELETE' }, token).catch(() => undefined);
-            onDone(false);
-          },
-        },
-      ],
+  const back = () => setQuiz(undefined);
+  const header = (label: string, onPress: () => void) => (
+    <View style={styles.reviewHeader}>
+      <Pressable accessibilityLabel={`${t.back}: ${label}`} onPress={onPress} style={styles.reviewBack}>
+        <Text style={styles.reviewBackText}>‹  {label}</Text>
+      </Pressable>
+    </View>
+  );
+
+  if (quiz) {
+    return (
+      <View style={[styles.app, { paddingTop: insets.top }]}>
+        <StatusBar style="dark" />
+        {header(t.quizMenu, back)}
+        {quiz.kind === 'choice'
+          ? <ChoiceQuiz key={quiz.items[0]?.sentence} items={quiz.items} t={t} bottom={insets.bottom} onDone={(rows) => rows.forEach((r) => record(token, language.code, 'gap', r.prompt, r.answer, r.expected, r.correct, r.mistakeId))} onAgain={() => start('choice')} onMenu={back} />
+          : <BuildQuiz key={quiz.items[0]?.source} items={quiz.items} t={t} bottom={insets.bottom} onDone={(rows) => rows.forEach((r) => record(token, language.code, 'order', r.prompt, r.answer, r.expected, r.correct, r.mistakeId))} onAgain={() => start('build')} onMenu={back} />}
+      </View>
     );
   }
 
   return (
-    <View style={styles.exerciseCard}>
-      <Text style={styles.correctionCaption}>{exercise.instruction.toUpperCase()}</Text>
-
-      {exercise.kind === 'gap' && exercise.sentence ? (
-        <Text style={styles.question}>
-          {exercise.sentence.split(BLANK).map((part, i, parts) => (
-            <Text key={i}>
-              {part}
-              {i < parts.length - 1 && (
-                <Text style={[styles.gapBlank, checked && (result ? styles.gapRight : styles.gapWrong)]}>
-                  {choice ? ` ${choice} ` : '      '}
-                </Text>
-              )}
-            </Text>
-          ))}
-        </Text>
-      ) : null}
-
-      {exercise.kind === 'order' && (
-        <View style={[styles.tileAnswer, checked && (result ? styles.tileAnswerRight : styles.tileAnswerWrong)]}>
-          {placed.length === 0 && <Text style={styles.cardText}>Tap the words in the right order</Text>}
-          {placed.map((tileIndex, position) => (
-            <Pressable
-              key={`${tileIndex}-${position}`}
-              disabled={checked}
-              onPress={() => setPlaced((current) => current.filter((_, i) => i !== position))}
-              style={styles.tile}
-            >
-              <Text style={styles.tileText}>{tiles[tileIndex]}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-
-      {exercise.kind === 'order' ? (
-        <View style={styles.tileBank}>
-          {tiles.map((tile, tileIndex) => {
-            const used = placed.includes(tileIndex);
-            return (
-              <Pressable
-                key={tileIndex}
-                accessibilityLabel={tile}
-                disabled={used || checked}
-                onPress={() => setPlaced((current) => [...current, tileIndex])}
-                style={[styles.tile, used && styles.tileUsed]}
-              >
-                <Text style={[styles.tileText, used && styles.tileTextUsed]}>{tile}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : (
-        <View style={exercise.kind === 'gap' ? styles.tileBank : styles.optionList}>
-          {(exercise.options ?? []).map((option) => {
-            const selected = choice === option;
-            const isAnswer = same(option, exercise.answer);
-            return (
-              <Pressable
-                key={option}
-                accessibilityLabel={option}
-                accessibilityState={{ selected }}
-                disabled={checked}
-                onPress={() => setChoice(option)}
-                style={[
-                  exercise.kind === 'gap' ? styles.tile : styles.optionCard,
-                  selected && styles.optionSelected,
-                  checked && isAnswer && styles.optionRight,
-                  checked && selected && !isAnswer && styles.optionWrong,
-                ]}
-              >
-                <Text style={exercise.kind === 'gap' ? styles.tileText : styles.optionText}>
-                  {checked && isAnswer ? '✓ ' : checked && selected ? '✗ ' : ''}{option}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
-
-      {checked && (
-        <View style={[styles.feedback, result ? styles.feedbackGood : styles.feedbackTry]}>
-          <Text style={styles.feedbackTitle}>{result ? '✓  Correct!' : '✗  Not quite'}</Text>
-          {!result && <Text style={styles.cardText}>Correct: {exercise.better}</Text>}
-          {exercise.source === 'call' && <Text style={styles.cardText}>In the call you said: “{exercise.original}”</Text>}
-          {!!exercise.explanation && <Text style={styles.cardText}>{exercise.explanation}</Text>}
-        </View>
-      )}
-
-      {checked ? (
-        <Button label="Continue" onPress={() => onDone(Boolean(result))} />
-      ) : (
-        <Button label="Check" onPress={check} disabled={!ready} />
-      )}
-      {exercise.mistake_id && (
-        <Pressable accessibilityLabel="Report this correction as wrong" onPress={reportWrong}>
-          <Text style={styles.reportLink}>This correction is wrong</Text>
-        </Pressable>
-      )}
+    <View style={[styles.app, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
+      {header(t.home, onExit)}
+      <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
+        <Text style={styles.eyebrow}>{t.practiceTitle.toUpperCase()}</Text>
+        <Text style={styles.title}>{t.quizMenu}</Text>
+        <Text style={s.muted}>{t.practiceIntro(saved)}</Text>
+        {[
+          { kind: 'choice' as const, title: t.choiceQuiz, line: t.choiceQuizLine, icon: 'ABC' },
+          { kind: 'build' as const, title: t.buildQuiz, line: t.buildQuizLine(t.nativeNames[native] ?? native), icon: '▭▭' },
+        ].map((item) => (
+          <Pressable
+            key={item.kind}
+            onPress={() => start(item.kind)}
+            disabled={loading !== undefined}
+            style={({ pressed }) => [s.menuRow, pressed && styles.buttonMuted]}
+          >
+            <View style={s.menuIcon}><Text style={s.menuIconText}>{item.icon}</Text></View>
+            <View style={styles.flex}>
+              <Text style={s.menuTitle}>{item.title}</Text>
+              <Text style={s.muted}>{item.line}</Text>
+            </View>
+            {loading === item.kind ? <ActivityIndicator /> : <Text style={s.chevron}>›</Text>}
+          </Pressable>
+        ))}
+        {loading ? <Text style={s.muted}>{t.writingQuiz}</Text> : null}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+      </ScrollView>
     </View>
   );
 }
+
+type Row = { prompt: string; answer: string; expected: string; correct: boolean; mistakeId: number | null };
+
+function Summary({ right, total, t }: { right: number; total: number; t: Strings }) {
+  const passed = total > 0 && right / total >= PASS_AT;
+  return (
+    <View style={s.summary}>
+      <Text style={[s.verdict, { color: passed ? GREEN : RED }]}>{passed ? t.passed : t.failed}</Text>
+      <Text style={s.summaryText}>{t.scoreLine(right, total)} · {Math.round((right / Math.max(1, total)) * 100)}%</Text>
+    </View>
+  );
+}
+
+function Actions({ t, onAgain, onMenu }: { t: Strings; onAgain: () => void; onMenu: () => void }) {
+  return (
+    <View style={{ gap: 10, marginTop: 10 }}>
+      <Pressable onPress={onAgain} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
+        <Text style={styles.buttonText}>{t.newQuiz}</Text>
+      </Pressable>
+      <Pressable onPress={onMenu} style={s.secondary}><Text style={s.secondaryText}>{t.quizMenu}</Text></Pressable>
+    </View>
+  );
+}
+
+/** Ten gap sentences, all on one page; options are full-width rows, checked together. */
+function ChoiceQuiz({ items, t, bottom, onDone, onAgain, onMenu }: {
+  items: ChoiceItem[];
+  t: Strings;
+  bottom: number;
+  onDone: (rows: Row[]) => void;
+  onAgain: () => void;
+  onMenu: () => void;
+}) {
+  const [picked, setPicked] = useState<Record<number, string>>({});
+  const [checked, setChecked] = useState(false);
+  const count = Object.keys(picked).length;
+
+  function check() {
+    setChecked(true);
+    onDone(items.map((item, i) => ({
+      prompt: item.sentence, answer: picked[i] ?? '', expected: item.answer,
+      correct: normalize(picked[i] ?? '') === normalize(item.answer), mistakeId: item.mistake_id,
+    })));
+  }
+
+  if (checked) {
+    const wrong = items.map((item, i) => ({ item, i })).filter(({ item, i }) => normalize(picked[i] ?? '') !== normalize(item.answer));
+    return (
+      <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: bottom + 28 }]}>
+        <Summary right={items.length - wrong.length} total={items.length} t={t} />
+        {wrong.length === 0 ? <Text style={s.muted}>{t.allCorrect}</Text> : null}
+        {wrong.map(({ item, i }, n) => (
+          <View key={i} style={[s.item, n > 0 && s.divider]}>
+            <Text style={s.sentence}>{i + 1}. {item.sentence}</Text>
+            <Text style={s.optionsRow}>
+              {item.options.map((option, k) => {
+                const isAnswer = option === item.answer;
+                const isPick = option === picked[i];
+                return (
+                  <Text key={k}>
+                    {k > 0 ? <Text style={s.dot}>  ·  </Text> : null}
+                    <Text style={isAnswer ? s.right : isPick ? s.wrongPick : s.plainOption}>
+                      {isAnswer ? '✓ ' : isPick ? '✕ ' : ''}{option}
+                    </Text>
+                  </Text>
+                );
+              })}
+            </Text>
+            {item.rule ? <Text style={s.rule}>{item.rule}</Text> : null}
+          </View>
+        ))}
+        <Actions t={t} onAgain={onAgain} onMenu={onMenu} />
+      </ScrollView>
+    );
+  }
+
+  return (
+    <View style={styles.flex}>
+      <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: 24 }]}>
+        {items.map((item, i) => (
+          <View key={i} style={[s.item, i > 0 && s.divider]}>
+            <Text style={s.sentence}>{i + 1}. {item.sentence}</Text>
+            {item.options.map((option) => {
+              const selected = picked[i] === option;
+              return (
+                <Pressable
+                  key={option}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => setPicked((current) => ({ ...current, [i]: option }))}
+                  style={[s.option, selected && s.optionSelected]}
+                >
+                  <Text style={[s.optionText, selected && s.optionTextSelected]}>{selected ? '✓  ' : ''}{option}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </ScrollView>
+      <View style={[s.footer, { paddingBottom: bottom + 12 }]}>
+        <Text style={s.muted}>{t.answered(count, items.length)}</Text>
+        <Pressable
+          onPress={check}
+          disabled={count < items.length}
+          style={({ pressed }) => [styles.button, s.footerButton, (pressed || count < items.length) && styles.buttonMuted]}
+        >
+          <Text style={styles.buttonText}>{t.check}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function Corrected({ tokens }: { tokens: InlineToken[] }) {
+  return (
+    <Text style={s.sentence}>
+      {tokens.map((token, k) => (
+        <Text key={k} style={token.kind === 'wrong' ? s.wrongStrike : token.kind === 'right' ? s.right : undefined}>{token.text}</Text>
+      ))}
+    </Text>
+  );
+}
+
+/**
+ * Five sentences to build from word tiles, one at a time. A tapped tile moves into the
+ * sentence and leaves an empty place in the bank; tapping it in the sentence puts it back.
+ */
+function BuildQuiz({ items, t, bottom, onDone, onAgain, onMenu }: {
+  items: BuildItem[];
+  t: Strings;
+  bottom: number;
+  onDone: (rows: Row[]) => void;
+  onAgain: () => void;
+  onMenu: () => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const [built, setBuilt] = useState<number[][]>(() => items.map(() => []));
+  const [checked, setChecked] = useState(false);
+  const item = items[index]!;
+  const chosen = built[index]!;
+  const sentenceOf = (i: number) => built[i]!.map((k) => items[i]!.tiles[k]).join(' ');
+  const isRight = (i: number) => items[i]!.accepted.includes(normalize(sentenceOf(i)));
+
+  const update = (next: number[]) => setBuilt((all) => all.map((row, i) => (i === index ? next : row)));
+
+  function next() {
+    if (index < items.length - 1) {
+      setIndex(index + 1);
+      return;
+    }
+    setChecked(true);
+    onDone(items.map((it, i) => ({
+      prompt: it.source, answer: sentenceOf(i), expected: it.answer, correct: isRight(i), mistakeId: it.mistake_id,
+    })));
+  }
+
+  if (checked) {
+    const wrong = items.map((it, i) => i).filter((i) => !isRight(i));
+    return (
+      <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: bottom + 28 }]}>
+        <Summary right={items.length - wrong.length} total={items.length} t={t} />
+        {wrong.length === 0 ? <Text style={s.muted}>{t.allCorrect}</Text> : (
+          <Text style={s.legend}>
+            <Text style={s.wrongStrike}>abc</Text> = {t.yourAnswer.toLowerCase()}, <Text style={s.right}>abc</Text> = {t.correctAnswer.toLowerCase()}
+          </Text>
+        )}
+        {wrong.map((i, n) => (
+          <View key={i} style={[s.item, n > 0 && s.divider]}>
+            <Text style={s.source}>{i + 1}. {items[i]!.source}</Text>
+            <Corrected tokens={inlineDiff(sentenceOf(i) || '…', items[i]!.answer)} />
+            {items[i]!.rule ? <Text style={s.rule}>{items[i]!.rule}</Text> : null}
+          </View>
+        ))}
+        <Actions t={t} onAgain={onAgain} onMenu={onMenu} />
+      </ScrollView>
+    );
+  }
+
+  return (
+    <View style={styles.flex}>
+      <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: 24 }]}>
+        <Text style={s.muted}>{index + 1} / {items.length} · {t.translate}</Text>
+        <Text style={s.source}>{item.source}</Text>
+        <View style={s.answerArea}>
+          {chosen.map((k) => (
+            <Pressable key={k} onPress={() => update(chosen.filter((x) => x !== k))} style={[s.tile, s.tilePlaced]}>
+              <Text style={s.tileText}>{item.tiles[k]}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={s.bank}>
+          {item.tiles.map((tile, k) => (chosen.includes(k) ? (
+            <View key={k} style={[s.tile, s.tileEmpty]}><Text style={[s.tileText, { opacity: 0 }]}>{tile}</Text></View>
+          ) : (
+            <Pressable key={k} onPress={() => update([...chosen, k])} style={s.tile}>
+              <Text style={s.tileText}>{tile}</Text>
+            </Pressable>
+          )))}
+        </View>
+        {chosen.length > 0 && (
+          <Pressable onPress={() => update([])} hitSlop={8}><Text style={s.link}>{t.reset}</Text></Pressable>
+        )}
+      </ScrollView>
+      <View style={[s.footer, { paddingBottom: bottom + 12 }]}>
+        <Text style={s.muted}>{index + 1}/{items.length}</Text>
+        <Pressable
+          onPress={next}
+          disabled={chosen.length === 0}
+          style={({ pressed }) => [styles.button, s.footerButton, (pressed || chosen.length === 0) && styles.buttonMuted]}
+        >
+          <Text style={styles.buttonText}>{index < items.length - 1 ? t.next : t.check}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  menuIcon: { width: 46, height: 46, borderRadius: 12, backgroundColor: colors.purpleSoft, alignItems: 'center', justifyContent: 'center' },
+  menuIconText: { color: colors.purple, fontWeight: '900', fontSize: 13 },
+  menuTitle: { color: colors.ink, fontSize: 17, fontWeight: '800' },
+  chevron: { color: colors.muted, fontSize: 24 },
+  item: { gap: 8, paddingVertical: 12 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  sentence: { color: colors.ink, fontSize: 17, lineHeight: 24 },
+  source: { color: colors.ink, fontSize: 18, fontWeight: '700', lineHeight: 25 },
+  option: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: '#FFF' },
+  optionSelected: { backgroundColor: colors.purpleSoft, borderColor: colors.purple },
+  optionText: { color: colors.ink, fontSize: 16 },
+  optionTextSelected: { color: colors.purple, fontWeight: '800' },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 22, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.cream },
+  footerButton: { flex: 1 },
+  summary: { gap: 2, paddingBottom: 6 },
+  verdict: { fontSize: 22, fontWeight: '900' },
+  summaryText: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  optionsRow: { fontSize: 16, lineHeight: 24 },
+  dot: { color: colors.muted },
+  plainOption: { color: colors.muted },
+  right: { color: GREEN, fontWeight: '700' },
+  wrongPick: { color: RED, fontWeight: '700' },
+  wrongStrike: { color: RED, fontWeight: '700', textDecorationLine: 'line-through' },
+  rule: { color: colors.muted, fontSize: 14, lineHeight: 19 },
+  legend: { color: colors.muted, fontSize: 13 },
+  answerArea: { minHeight: 64, flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+  bank: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 12 },
+  tile: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: '#FFF', minHeight: 44, justifyContent: 'center' },
+  tilePlaced: { backgroundColor: colors.purpleSoft, borderColor: colors.purple },
+  tileEmpty: { backgroundColor: '#EFEBE6', borderColor: '#EFEBE6' },
+  tileText: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  link: { color: colors.purple, fontSize: 15, fontWeight: '800', paddingTop: 6 },
+  secondary: { paddingVertical: 12, alignItems: 'center' },
+  secondaryText: { color: colors.purple, fontSize: 15, fontWeight: '800' },
+});

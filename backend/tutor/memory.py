@@ -30,15 +30,32 @@ def weak_points(user, language, limit=WEAK_POINTS) -> list[Mistake]:
     )
 
 
+# How Mira speaks at each level the learner chose for this language.
+LEVEL_STYLE = {
+    "beginner": (
+        "The learner is a beginner (A1-A2). Use very short, simple sentences, the present tense "
+        "and the most common everyday words; avoid idioms. Ask easy questions they can answer in "
+        "a few words. Correct only the most basic mistakes."
+    ),
+    "intermediate": (
+        "The learner is intermediate (B1). Use natural everyday language in short sentences, "
+        "common tenses and a few common expressions; explain nothing unless asked."
+    ),
+    "advanced": (
+        "The learner is advanced (B2-C1). Speak naturally, as to a fluent adult: richer vocabulary, "
+        "idioms, varied tenses and more open, thought-provoking questions. Correct subtle mistakes "
+        "too, including unnatural word choice."
+    ),
+}
+
+
 def build_briefing(user, language, exclude_id=None) -> str:
     """Instructions added to Mira's system prompt; empty when there is nothing to remember."""
     notes = recent_notes(user, exclude_id)
     mistakes = weak_points(user, language)
     name = (user.first_name or "").strip()
     known_name = name and name != "Learner"
-    if not notes and not mistakes and not known_name:
-        return ""
-    parts = []
+    parts = [LEVEL_STYLE[user.level(language)]]
     if known_name:
         parts.append(f"The learner's name is {name}. Use it now and then, naturally.")
     if notes:

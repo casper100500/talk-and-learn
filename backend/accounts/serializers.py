@@ -14,7 +14,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "email", "first_name", "name", "needs_name")
+        fields = ("id", "email", "first_name", "name", "needs_name", "levels", "native_language")
 
     def get_needs_name(self, obj):
         return obj.first_name.strip() in UNNAMED

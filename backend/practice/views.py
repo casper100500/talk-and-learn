@@ -70,3 +70,19 @@ class PracticeAttemptView(APIView):
                 times_correct=F("times_correct") + (1 if attempt.is_correct else 0),
             )
         return Response({"id": attempt.id, "is_correct": attempt.is_correct}, status=status.HTTP_201_CREATED)
+
+
+class QuizView(APIView):
+    """POST {language, kind: choice|build} -> an AI-written quiz on the learner's mistakes and level."""
+
+    def post(self, request):
+        from .quizzes import make_quiz
+
+        code = request.data.get("language", "")
+        kind = request.data.get("kind", "")
+        if code not in LANGUAGES or kind not in ("choice", "build"):
+            return Response({"detail": "Unknown language or quiz kind."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            return Response(make_quiz(request.user, code, kind))
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
