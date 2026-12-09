@@ -83,6 +83,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   // Hands-free: the phone listens by itself after Mira speaks and sends when the learner pauses.
   const [handsFree, setHandsFree] = useState(false);
   const speech = useRef({ started: 0, heard: false, lastLoud: 0, floor: -60, sending: false });
+  const handsFreeOn = useRef(false);
   const [models, setModels] = useState<ChatModels>();
   const [chosenModel, setChosenModel] = useState('');
   const [lastModel, setLastModel] = useState('');
@@ -90,7 +91,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   useEffect(() => {
     SecureStore.getItemAsync(SUBTITLES_KEY).then((value) => setSubtitles(value === 'on')).catch(() => undefined);
     SecureStore.getItemAsync(DETAILS_KEY).then((value) => setShowDetails(value === 'on')).catch(() => undefined);
-    SecureStore.getItemAsync(HANDS_FREE_KEY).then((value) => setHandsFree(value === 'on')).catch(() => undefined);
+    SecureStore.getItemAsync(HANDS_FREE_KEY).then((value) => { handsFreeOn.current = value === 'on'; setHandsFree(value === 'on'); }).catch(() => undefined);
     Promise.all([api<ChatModels>('/tutor/models/', {}, token), SecureStore.getItemAsync(MODEL_KEY).catch(() => null)])
       .then(([available, saved]) => {
         setModels(available);
@@ -155,10 +156,15 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   }, [pendingReview, voice.preparing, voice.speaking]);
 
   function switchHandsFree(on: boolean) {
+    handsFreeOn.current = on;
     setHandsFree(on);
     SecureStore.setItemAsync(HANDS_FREE_KEY, on ? 'on' : 'off').catch(() => undefined);
-    // Switching off while listening hands-free: drop what was recorded, nothing was said yet.
-    if (!on && recorderState.isRecording && !speech.current.heard) recorder.stop().catch(() => undefined);
+    // Switching to Tap: the microphone goes off and waits for a tap; what hands-free was
+    // recording is dropped, not sent.
+    if (!on && recorderState.isRecording) {
+      speech.current.sending = true;
+      recorder.stop().catch(() => undefined).finally(() => { speech.current.sending = false; });
+    }
   }
 
   // Hands-free, step 1: once Mira has finished speaking and nothing else is going on, listen.
@@ -166,7 +172,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     && !recorderState.isRecording && !finishing && !reviewing && !pendingReview && !review;
   useEffect(() => {
     if (!canListen) return;
-    const timer = setTimeout(() => { startRecording(); }, HANDS_FREE_GAP_MS);
+    const timer = setTimeout(() => { startRecording(true); }, HANDS_FREE_GAP_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canListen]);
@@ -197,11 +203,13 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recorderState.metering, recorderState.isRecording, handsFree]);
 
-  async function startRecording() {
+  /** auto: opened by hands-free; it gives up if the learner switched to Tap in the meantime. */
+  async function startRecording(auto = false) {
     if (ringing || processing || review || pendingReview) return;
     setError('');
     const permission = await AudioModule.requestRecordingPermissionsAsync();
     if (!permission.granted) {
+      handsFreeOn.current = false;
       setHandsFree(false);
       Alert.alert(t.micTitle, t.micText);
       return;
@@ -209,6 +217,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     await voice.stop();
     speech.current = { started: 0, heard: false, lastLoud: 0, floor: -60, sending: false };
     await recorder.prepareToRecordAsync();
+    if (auto && !handsFreeOn.current) return;
     recorder.record();
   }
 
@@ -394,7 +403,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           level={micLevel(recorderState.metering)}
           busy={thinking || waitingForReview}
           label={isRecording ? (handsFree ? t.listeningHandsFree : t.tapToSend) : handsFree && !thinking && !speaking && !wrapping && !ringing ? t.handsFreeReady : ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}
-          onPress={isRecording ? stopAndSend : startRecording}
+          onPress={isRecording ? stopAndSend : () => { startRecording(); }}
         />
         <View style={{ flexDirection: 'row', alignSelf: 'center', borderRadius: 16, backgroundColor: '#2A2847', padding: 3 }}>
           {[false, true].map((on) => (
