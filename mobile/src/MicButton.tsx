@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { MicIcon, MicOffIcon } from './Icons';
 
@@ -11,14 +11,12 @@ const SIZE = 70;
  * The call's one round button, like a voice-chat app: tap the microphone to talk (it turns red
  * and waves move with your voice), tap again to send; while Mira answers it is crossed out.
  */
-export function MicButton({ mode, level, label, busy, onPress }: {
+export function MicButton({ mode, level, label, onPress }: {
   mode: MicMode;
   /** Voice loudness 0..1 while recording. */
   level: number;
   /** Spoken by screen readers; not shown, to keep the call screen small. */
   label: string;
-  /** Show a small spinner under the crossed microphone (text or review being prepared). */
-  busy?: boolean;
   onPress: () => void;
 }) {
   const pulse = useRef(new Animated.Value(0)).current;
@@ -67,7 +65,6 @@ export function MicButton({ mode, level, label, busy, onPress }: {
         >
           {mode === 'waiting' ? <MicOffIcon size={30} color="#B9B4D6" /> : <MicIcon size={32} />}
         </Pressable>
-        {busy ? <ActivityIndicator style={s.busy} size="small" color="#C9B8F2" /> : null}
       </View>
     </View>
   );
@@ -76,7 +73,6 @@ export function MicButton({ mode, level, label, busy, onPress }: {
 const s = StyleSheet.create({
   wrap: { alignItems: 'center' },
   stage: { width: SIZE * 1.6, height: SIZE * 1.2, alignItems: 'center', justifyContent: 'center' },
-  busy: { position: 'absolute', bottom: -4 },
   ring: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: SIZE / 2 },
   button: {
     width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center',

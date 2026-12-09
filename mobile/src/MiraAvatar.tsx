@@ -8,6 +8,9 @@ export type MiraState = 'idle' | 'listening' | 'thinking' | 'speaking';
 const SCENE = { width: 852, height: 1418 };
 const MOUTH_BOX = { x: 385, y: 920, width: 115, height: 88 };
 const EYES_BOX = { x: 262, y: 764, width: 332, height: 130 };
+// Middle of the face (between eyes and mouth) and where it sits on the stage, 0 = top.
+const FACE_Y = 880;
+const FACE_AT = 0.47;
 
 const scene = require('../assets/tutor/mira_scene.jpg');
 const eyesClosed = require('../assets/tutor/eyes_closed.png');
@@ -68,13 +71,15 @@ export function MiraAvatar({ state, width, height }: { state: MiraState; width: 
   const mouth = useMouth(state);
   const blink = useBlink();
 
-  // Cover the stage and keep Mira anchored to the bottom edge.
-  const scale = Math.max(width / SCENE.width, height / SCENE.height);
+  // Cover the stage with Mira's face at FACE_AT of its height (higher than the picture's own
+  // framing, leaving room for subtitles and the controls below); zoom in just enough that the
+  // picture still covers the whole stage.
+  const scale = Math.max(width / SCENE.width, height / SCENE.height, ((1 - FACE_AT) * height) / (SCENE.height - FACE_Y));
   const frame = {
     width: SCENE.width * scale,
     height: SCENE.height * scale,
     left: (width - SCENE.width * scale) / 2,
-    top: height - SCENE.height * scale,
+    top: Math.min(0, Math.max(height - SCENE.height * scale, FACE_AT * height - FACE_Y * scale)),
   };
   const place = (box: typeof MOUTH_BOX) => ({
     position: 'absolute' as const,
