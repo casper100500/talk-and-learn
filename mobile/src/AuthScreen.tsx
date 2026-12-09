@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 
 import { api } from './api';
 import { Button } from './Button';

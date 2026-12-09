@@ -18,7 +18,9 @@ export const LANGUAGES: PracticeLanguage[] = [
     name: 'English',
     nativeName: 'English',
     speechLocale: 'en-US',
-    voice: 'device',
+    // The PC's native English voice: a phone's own text-to-speech may read English with
+    // another language's voice (heard as a Russian accent on one phone).
+    voice: 'server',
     opening: 'Hi! How are you today? What would you like to talk about?',
   },
   {

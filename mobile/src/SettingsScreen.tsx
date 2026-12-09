@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { setTextSize, Text, TEXT_SIZES, TextInput, useTextSize } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from './api';
@@ -27,6 +28,7 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
   const [models, setModels] = useState<ChatModels>();
   const [model, setModel] = useState('');
   const [details, setDetails] = useState(false);
+  const textSize = useTextSize();
 
   useEffect(() => {
     api<User>('/auth/me/', {}, token).then((me) => { setUser(me); setName(me.needs_name ? '' : me.first_name); }).catch((reason) => setError(String(reason?.message ?? reason)));
@@ -60,6 +62,22 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
         <Text style={styles.title}>{t.settings}</Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!user && !error ? <ActivityIndicator /> : null}
+        <View style={s.block}>
+          <Text style={s.label}>{t.textSize}</Text>
+          {TEXT_SIZES.map((size) => (
+            <Pressable
+              key={size}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: textSize === size }}
+              onPress={() => setTextSize(size)}
+              style={[s.choice, textSize === size && s.choiceOn]}
+            >
+              <View style={[s.radio, textSize === size && s.radioOn]} />
+              <Text style={[s.choiceText, styles.flex, textSize === size && s.choiceTextOn]}>{t.textSizes[size]}</Text>
+            </Pressable>
+          ))}
+        </View>
+
         {user && (
           <View style={s.block}>
             <Text style={s.label}>{t.nickname}</Text>
