@@ -13,7 +13,7 @@ from learning.models import Lesson
 from practice.services import record_call_mistakes
 
 from .models import Conversation, ConversationTurn, ModelRun
-from .serializers import TutorMessageSerializer, TutorSpeechSerializer, TutorTranscribeSerializer, TutorVoiceSerializer
+from .serializers import TutorCallStartSerializer, TutorMessageSerializer, TutorSpeechSerializer, TutorTranscribeSerializer, TutorVoiceSerializer
 from .languages import get_language
 from .memory import recent_notes, weak_points
 from .ollama_models import chat_models, default_chat_model, review_model
@@ -22,8 +22,10 @@ from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber, chat_m
 
 
 
-def get_or_create_conversation(user, data):
-    """The call to continue (switching to the picked model if it changed) or a new one."""
+def get_or_create_conversation(user, data, opening=None):
+    """The call to continue (switching to the picked model if it changed) or a new one.
+
+    opening: Mira's first line for a new call; the language's fixed greeting by default."""
     model = data.get("model") or ""
     if conversation_id := data.get("conversation_id"):
         conversation = get_object_or_404(Conversation, id=conversation_id, user=user)
@@ -39,9 +41,43 @@ def get_or_create_conversation(user, data):
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.ASSISTANT,
-        content=language.opening,
+        content=opening or language.opening,
     )
     return conversation
+
+
+class TutorCallStartView(APIView):
+    """Start a call while the phone shows it ringing: Mira greets the learner and suggests
+    topics, written for them (memory of earlier calls, mistakes they still make)."""
+
+    tutor = OllamaTutor()
+
+    def post(self, request):
+        serializer = TutorCallStartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        model = data.get("model") or default_chat_model()
+        reply = self.tutor.opening(request.user, data["language"], model)
+        conversation = get_or_create_conversation(request.user, data, opening=reply.content)
+        ModelRun.objects.create(
+            conversation=conversation,
+            purpose=ModelRun.Purpose.OPENING,
+            provider=reply.provider,
+            model=reply.model,
+            latency_ms=reply.latency_ms,
+            success=reply.success,
+            error=reply.error,
+        )
+        return Response(
+            {
+                "conversation_id": conversation.id,
+                "opening": reply.content,
+                "provider": reply.provider,
+                "model": reply.model,
+                "latency_ms": reply.latency_ms,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 def complete_conversation(conversation, tutor):
@@ -81,12 +117,15 @@ def save_mira_line(conversation, tutor, mode, purpose, reply=None):
     return reply
 
 
-def add_tutor_turn(conversation, message, tutor):
+def add_tutor_turn(conversation, message, tutor, defer_review=False):
     """Save the learner's turn and Mira's answer.
 
     The call has no fixed length. Each learner message is first checked for a wish to end
     the call ("it was nice talking, I have to go"); then Mira answers the goodbye and the
     review follows. Otherwise she simply replies and the conversation goes on.
+
+    defer_review: return Mira's goodbye at once and leave the review to the finish endpoint,
+    which the phone calls while she is still speaking.
     """
     started = perf_counter()
     ConversationTurn.objects.create(
@@ -108,7 +147,8 @@ def add_tutor_turn(conversation, message, tutor):
     )
     if decision.end:
         reply = save_mira_line(conversation, tutor, "closing", ModelRun.Purpose.FAREWELL)
-        complete_conversation(conversation, tutor)
+        if not defer_review:
+            complete_conversation(conversation, tutor)
     else:
         reply = save_mira_line(conversation, tutor, "chat", ModelRun.Purpose.REPLY, reply=chat_reply)
 
@@ -120,8 +160,8 @@ def add_tutor_turn(conversation, message, tutor):
         "latency_ms": reply.latency_ms,
         "turn_count": turn_count,
         "completed": decision.end,
-        "feedback": conversation.feedback if decision.end else None,
-        "score": conversation.score if decision.end else None,
+        "feedback": conversation.feedback if conversation.completed_at else None,
+        "score": conversation.score if conversation.completed_at else None,
         # Time the server spent on Mira's answer (and the review, at the end), for the call screen.
         "server_ms": int((perf_counter() - started) * 1000),
     }
@@ -138,7 +178,8 @@ class TutorMessageView(APIView):
         conversation = get_or_create_conversation(request.user, data)
         if conversation.completed_at:
             return Response({"detail": "This conversation is already complete."}, status=status.HTTP_409_CONFLICT)
-        return Response(add_tutor_turn(conversation, data["message"], self.tutor), status=status.HTTP_201_CREATED)
+        result = add_tutor_turn(conversation, data["message"], self.tutor, defer_review=data["defer_review"])
+        return Response(result, status=status.HTTP_201_CREATED)
 
 
 class TutorTranscribeView(APIView):

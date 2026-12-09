@@ -16,7 +16,7 @@ import { Flag } from './Flag';
 import { PracticeLanguage } from './languages';
 import { ModelPicker, modelLabel } from './ModelPicker';
 import { ScoreScreen } from './ScoreScreen';
-import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, FinishedConversation, Transcript, VoiceReply } from './types';
+import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, CallStart, FinishedConversation, Transcript, VoiceReply } from './types';
 
 export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
 
@@ -26,6 +26,8 @@ const MODEL_KEY = 'chatModel';
 // below the "Your turn" cue (which ends CUE_BOTTOM below the safe-area top).
 const CAPTION_BOTTOM = 134;
 const CUE_BOTTOM = 130;
+// Longest the call rings while Mira's greeting is written; then she uses the fixed one.
+const OPENING_TIMEOUT_MS = 10000;
 
 /** Video call with Mira in the language chosen on the home screen. */
 export function TutorScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
@@ -34,7 +36,9 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 200);
-  const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: openingMessage }]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Mira "picks up" once her greeting is ready.
+  const [ringing, setRinging] = useState(true);
   const [conversationId, setConversationId] = useState<number>();
   const [turnCount, setTurnCount] = useState(0);
   const [processing, setProcessing] = useState(false);
@@ -42,10 +46,12 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [step, setStep] = useState<TurnStep>();
   const [timing, setTiming] = useState<TurnTiming>();
   const [finishing, setFinishing] = useState(false);
+  // The review runs on the PC while Mira says goodbye.
+  const [reviewing, setReviewing] = useState(false);
   const voice = useMiraVoice(language, token);
   const speaking = voice.speaking;
   // Waiting for Mira's audio to arrive looks like thinking, so her mouth only moves with real sound.
-  const thinking = processing || voice.preparing;
+  const thinking = ringing || processing || voice.preparing;
   const [review, setReview] = useState<Review>();
   // Review that opens once Mira has finished saying goodbye.
   const [pendingReview, setPendingReview] = useState<Review>();
@@ -84,8 +90,25 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true }).catch(() => undefined);
-    voice.say(openingMessage);
-    // Say the greeting once when the call opens.
+    // While the call "rings", the PC asks the model for a greeting with topic ideas. If that
+    // fails or takes too long, Mira opens with the fixed greeting and the call starts on the
+    // first message as before.
+    let answered = false;
+    const pickUp = (opening: string, id?: number) => {
+      if (answered) return;
+      answered = true;
+      if (id) setConversationId(id);
+      setMessages([{ role: 'assistant', content: opening }]);
+      setRinging(false);
+      voice.say(opening);
+    };
+    const giveUp = setTimeout(() => pickUp(openingMessage), OPENING_TIMEOUT_MS);
+    api<CallStart>('/tutor/calls/start/', { method: 'POST', body: JSON.stringify({ language: language.code }) }, token)
+      .then((call) => pickUp(call.opening, call.conversation_id))
+      .catch(() => pickUp(openingMessage))
+      .finally(() => clearTimeout(giveUp));
+    return () => clearTimeout(giveUp);
+    // Open the call once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -96,7 +119,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   }, [pendingReview, voice.preparing, voice.speaking]);
 
   async function startRecording() {
-    if (processing || review || pendingReview) return;
+    if (ringing || processing || review || pendingReview) return;
     setError('');
     const permission = await AudioModule.requestRecordingPermissionsAsync();
     if (!permission.granted) {
@@ -135,6 +158,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           language: language.code,
           ...(chosenModel ? { model: chosenModel } : {}),
           ...(conversationId ? { conversation_id: conversationId } : {}),
+          defer_review: true,
         }),
       }, token);
       setTiming((current) => ({ ...current, mira: Date.now() - started, miraServer: result.server_ms }));
@@ -150,6 +174,8 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         // Let Mira say goodbye before the review appears.
         if (result.reply) setPendingReview(finished);
         else setReview(finished);
+      } else if (result.completed) {
+        reviewWhileSayingGoodbye(result.conversation_id, updated);
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to process the recording.');
@@ -159,10 +185,24 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     }
   }
 
+  /** Mira is saying goodbye: fetch the review now; it appears once she has finished speaking. */
+  function reviewWhileSayingGoodbye(id: number, said: ChatMessage[]) {
+    setReviewing(true);
+    api<FinishedConversation>(`/tutor/conversations/${id}/finish/`, { method: 'POST' }, token)
+      .then((result) => setPendingReview({ feedback: result.feedback, score: result.score, messages: result.turns }))
+      .catch(() => setPendingReview({
+        feedback: { summary: 'Call ended. The review could not be generated.', corrections: [] },
+        score: null,
+        messages: said,
+      }))
+      .finally(() => setReviewing(false));
+  }
+
   async function endCall() {
     if (recorderState.isRecording) await recorder.stop();
     await voice.stop();
-    if (!conversationId) {
+    // The call exists from the greeting on; with nothing said there is nothing to review.
+    if (!conversationId || turnCount === 0) {
       onExit();
       return;
     }
@@ -185,7 +225,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 
   /** Top-left ✕: leave without a review (asks first once something was said). */
   function confirmLeave() {
-    if (!conversationId) {
+    if (!conversationId || turnCount === 0) {
       leaveCall();
       return;
     }
@@ -199,12 +239,13 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
-  const wrapping = finishing || !!pendingReview;
+  const wrapping = finishing || reviewing || !!pendingReview;
+  const waitingForReview = finishing || ((reviewing || !!pendingReview) && !speaking && !voice.preparing);
   // Subtitles: Mira's latest line, and what speech recognition heard from the learner before it.
   const lastMiraIndex = messages.map((message) => message.role).lastIndexOf('assistant');
   const miraLine = lastMiraIndex >= 0 ? messages[lastMiraIndex]!.content : '';
   const youLine = lastMiraIndex > 0 && messages[lastMiraIndex - 1]!.role === 'user' ? messages[lastMiraIndex - 1]!.content : '';
-  const avatarState: MiraState = isRecording ? 'listening' : thinking || finishing ? 'thinking' : speaking ? 'speaking' : 'idle';
+  const avatarState: MiraState = isRecording ? 'listening' : thinking || waitingForReview ? 'thinking' : speaking ? 'speaking' : 'idle';
 
   return (
     <View style={styles.callPage}>
@@ -236,7 +277,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       >
         {stage.height > 0 && <MiraAvatar state={avatarState} width={stage.width} height={stage.height} />}
         <View style={[styles.callCueSlot, { top: insets.top + 74 }]}>
-          <CallCue state={avatarState} seconds={seconds} finishing={finishing} />
+          <CallCue state={avatarState} seconds={seconds} finishing={waitingForReview} />
         </View>
         {subtitles && !thinking && !isRecording && miraLine ? (
           <View
@@ -254,8 +295,8 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           <Pressable
             accessibilityLabel="End call and see review"
             onPress={endCall}
-            disabled={processing || finishing}
-            style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed, (processing || finishing) && styles.buttonMuted]}
+            disabled={processing || finishing || reviewing}
+            style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed, (processing || finishing || reviewing) && styles.buttonMuted]}
           >
             <HangUpIcon />
           </Pressable>
@@ -299,8 +340,8 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
             style={[styles.callButtonRing, (thinking || speaking || wrapping) && styles.buttonMuted]}
           >
             <View style={styles.callButton}>
-              {thinking || finishing ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
-              <Text style={styles.callButtonText}>{finishing || (pendingReview && !speaking) ? 'PREPARING REVIEW' : step === 'text' ? 'VOICE → TEXT…' : step === 'mira' ? 'MIRA IS THINKING' : voice.preparing ? 'LOADING VOICE…' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
+              {thinking || waitingForReview ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
+              <Text style={styles.callButtonText}>{ringing ? 'CALLING MIRA…' : waitingForReview ? 'PREPARING REVIEW' : step === 'text' ? 'VOICE → TEXT…' : step === 'mira' ? 'MIRA IS THINKING' : voice.preparing ? 'LOADING VOICE…' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
             </View>
           </Pressable>
         )}

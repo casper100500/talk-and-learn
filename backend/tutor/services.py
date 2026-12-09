@@ -9,6 +9,7 @@ from time import perf_counter
 
 import httpx
 from django.conf import settings
+from django.utils import timezone
 
 from .languages import LANGUAGES, get_language
 from .memory import build_briefing
@@ -50,6 +51,20 @@ def system_prompt(language: str, briefing: str = "") -> str:
         "most likely meaning and keep the conversation going instead of asking about that word. "
         "Correct only a clear grammar mistake, gently and at most once; never repeat a correction. "
         "Finish with a natural question that keeps the learner talking."
+    )
+    return f"{prompt}\n\n{briefing}" if briefing else prompt
+
+
+def opening_prompt(language: str, briefing: str = "") -> str:
+    prompt = (
+        f"You are Mira, a friendly {language} tutor, and you have just started a voice call with a "
+        f"learner practising {language}. Speak only in {language}, in simple words. Greet them warmly "
+        "and naturally, a little differently each time, then suggest two or three possible topics for "
+        "today and ask which they prefer, or whether they would rather talk about something else. "
+        "Choose topics they would enjoy: at most one follow-up on something they told you before, an "
+        "everyday situation that lets them practise forms they still get wrong, or something fresh "
+        "and interesting. At most three short sentences; your words are spoken aloud, so no lists, "
+        "markdown or emoji."
     )
     return f"{prompt}\n\n{briefing}" if briefing else prompt
 
@@ -306,6 +321,27 @@ class OllamaTutor:
     @property
     def used(self) -> tuple[str, str]:
         return getattr(self._last, "used", ("ollama", ""))
+
+    def opening(self, user, language_code: str, model: str) -> TutorReply:
+        """Mira's first line of a call: a greeting with topic ideas, written for this learner."""
+        started = perf_counter()
+        language = get_language(language_code)
+        briefing = build_briefing(user, language.code)
+        weekday = timezone.localdate().strftime("%A")
+        messages = [
+            {"role": "system", "content": opening_prompt(language.name, briefing)},
+            {"role": "user", "content": f"(The call starts. Today is {weekday}.)"},
+        ]
+        try:
+            content = self._chat(messages, timeout=20, options={"temperature": 0.9}, model=model).strip()
+            if not content:
+                raise ValueError("empty opening")
+            provider, used_model = self.used
+            return TutorReply(content, provider, used_model, int((perf_counter() - started) * 1000), True)
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            return TutorReply(
+                language.opening, "fallback", model, int((perf_counter() - started) * 1000), False, str(exc)
+            )
 
     def respond(self, conversation: Conversation, message: str) -> tuple[EndDecision, TutorReply | None]:
         """The end-of-call check and Mira's reply, asked at the same time to save a round trip.
