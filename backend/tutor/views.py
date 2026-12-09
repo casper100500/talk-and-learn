@@ -1,3 +1,5 @@
+from time import perf_counter
+
 from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -11,7 +13,7 @@ from learning.models import Lesson
 from practice.services import record_call_mistakes
 
 from .models import Conversation, ConversationTurn, ModelRun
-from .serializers import TutorMessageSerializer, TutorSpeechSerializer, TutorVoiceSerializer
+from .serializers import TutorMessageSerializer, TutorSpeechSerializer, TutorTranscribeSerializer, TutorVoiceSerializer
 from .languages import get_language
 from .memory import recent_notes, weak_points
 from .ollama_models import chat_models, default_chat_model, review_model
@@ -86,6 +88,7 @@ def add_tutor_turn(conversation, message, tutor):
     the call ("it was nice talking, I have to go"); then Mira answers the goodbye and the
     review follows. Otherwise she simply replies and the conversation goes on.
     """
+    started = perf_counter()
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.USER,
@@ -119,6 +122,8 @@ def add_tutor_turn(conversation, message, tutor):
         "completed": decision.end,
         "feedback": conversation.feedback if decision.end else None,
         "score": conversation.score if decision.end else None,
+        # Time the server spent on Mira's answer (and the review, at the end), for the call screen.
+        "server_ms": int((perf_counter() - started) * 1000),
     }
 
 
@@ -131,7 +136,28 @@ class TutorMessageView(APIView):
         data = serializer.validated_data
 
         conversation = get_or_create_conversation(request.user, data)
+        if conversation.completed_at:
+            return Response({"detail": "This conversation is already complete."}, status=status.HTTP_409_CONFLICT)
         return Response(add_tutor_turn(conversation, data["message"], self.tutor), status=status.HTTP_201_CREATED)
+
+
+class TutorTranscribeView(APIView):
+    """Voice to text only, so the phone can show each step of a turn and how long it took."""
+
+    transcriber = WhisperTranscriber()
+
+    def post(self, request):
+        serializer = TutorTranscribeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        started = perf_counter()
+        try:
+            transcript = self.transcriber.transcribe(serializer.validated_data["audio"], serializer.validated_data["language"])
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            return Response(
+                {"detail": f"Speech transcription failed: {exc}"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"transcript": transcript, "server_ms": int((perf_counter() - started) * 1000)})
 
 
 class TutorVoiceView(APIView):

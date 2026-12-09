@@ -11,7 +11,7 @@ from .models import Conversation, ConversationTurn, ModelRun
 from .languages import LANGUAGES
 from .scoring import score_conversation
 from .services import FAREWELL_MESSAGE, OPENING_MESSAGE, OllamaTutor, line_correction, says_goodbye
-from .views import TutorFinishView, TutorSpeechView, TutorVoiceView
+from .views import TutorFinishView, TutorSpeechView, TutorTranscribeView, TutorVoiceView
 
 
 class TutorTests(APITestCase):
@@ -123,6 +123,21 @@ class TutorTests(APITestCase):
         decision_request = next(c.kwargs["json"] for c in post.call_args_list if c.kwargs["json"].get("format"))
         self.assertEqual(decision_request["format"], "json")
         self.assertIn("Salut, ça va bien", decision_request["messages"][-1]["content"])
+
+    @patch.object(TutorTranscribeView.transcriber, "transcribe", return_value="Bonjour Mira")
+    def test_transcribe_step_returns_the_text_and_its_time(self, transcribe):
+        audio = SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")
+        response = self.client.post("/api/tutor/transcribe/", {"audio": audio, "language": "fr"}, format="multipart")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["transcript"], "Bonjour Mira")
+        self.assertIsInstance(response.data["server_ms"], int)
+        self.assertEqual(transcribe.call_args.args[1], "fr")
+
+    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
+    def test_message_reports_server_time(self, _post):
+        response = self.client.post("/api/tutor/messages/", {"message": "Hello Mira", "language": "en"}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertIsInstance(response.data["server_ms"], int)
 
     @patch("tutor.services.httpx.post")
     def test_ollama_decides_whether_the_learner_wants_to_stop(self, post):

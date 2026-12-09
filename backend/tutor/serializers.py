@@ -23,6 +23,11 @@ class TutorSpeechSerializer(serializers.Serializer):
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
 
 
+class TutorTranscribeSerializer(serializers.Serializer):
+    audio = serializers.FileField()
+    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
+
+
 class TutorVoiceSerializer(serializers.Serializer):
     audio = serializers.FileField()
     conversation_id = serializers.IntegerField(required=False)
