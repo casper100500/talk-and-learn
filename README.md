@@ -156,13 +156,17 @@ Create a git-ignored `.env` in the project root (next to `compose.yaml`):
 ```dotenv
 LLM_PROVIDER=openrouter
 OPENROUTER_API_KEY=sk-or-...
-OPENROUTER_MODEL=google/gemini-3.1-flash-lite      # live chat: fast and cheap
-OPENROUTER_REVIEW_MODEL=openai/gpt-4.1-mini        # end-of-call corrections
-OPENROUTER_CHAT_MODELS=openai/gpt-4o-mini          # optional extra picks in a call
+OPENROUTER_MODEL=google/gemma-4-26b-a4b-it:free     # live chat (free)
+OPENROUTER_REVIEW_MODEL=google/gemma-4-31b-it:free  # end-of-call corrections (free)
 ```
 
 Then `docker compose up -d backend` again. Remove `LLM_PROVIDER` (or set it to
-`ollama`) to go back to the local models. Usage is billed per token on OpenRouter.
+`ollama`) to go back to the local models.
+
+Models ending in `:free` cost nothing but have a daily request limit, and their
+providers may log prompts: allow free endpoints in OpenRouter's privacy settings,
+otherwise requests fail with "No endpoints found". When a model is rate-limited,
+`OPENROUTER_FALLBACK_MODELS` are tried; if all fail, Mira's offline reply appears.
 
 ## Build and install the Android app
 

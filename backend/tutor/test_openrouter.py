@@ -14,6 +14,7 @@ OPENROUTER = dict(
     OPENROUTER_MODEL="vendor/chat",
     OPENROUTER_REVIEW_MODEL="vendor/review",
     OPENROUTER_CHAT_MODELS=["vendor/other"],
+    OPENROUTER_FALLBACK_MODELS=["vendor/chat", "vendor/spare"],
 )
 
 
@@ -38,7 +39,10 @@ class OpenRouterTests(TestCase):
         url = post.call_args.args[0]
         self.assertEqual(url, "https://openrouter.test/api/v1/chat/completions")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
-        self.assertEqual(post.call_args.kwargs["json"]["model"], "vendor/chat")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["model"], "vendor/chat")
+        self.assertEqual(payload["models"], ["vendor/chat", "vendor/spare"])
+        self.assertEqual(payload["reasoning"], {"enabled": False})
 
     @patch("tutor.services.httpx.post", return_value=completion('```json\n{"end": true}\n```'))
     def test_json_answers_are_parsed(self, post):

@@ -203,7 +203,12 @@ class OllamaTutor:
         """Same contract as the Ollama call, through OpenRouter's OpenAI-compatible API."""
         if not settings.OPENROUTER_API_KEY:
             raise ValueError("OPENROUTER_API_KEY is not set")
-        payload = {"model": model or default_chat_model(), "messages": messages}
+        model = model or default_chat_model()
+        # reasoning off: like think=False for Ollama, a one-line reply should not wait on thinking.
+        payload = {"model": model, "messages": messages, "reasoning": {"enabled": False}}
+        fallbacks = [m for m in settings.OPENROUTER_FALLBACK_MODELS if m != model]
+        if fallbacks:
+            payload["models"] = [model, *fallbacks][:3]  # OpenRouter accepts at most 3
         if json_format:
             payload["response_format"] = {"type": "json_object"}
         options = options or {}
