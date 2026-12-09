@@ -1,5 +1,4 @@
 from unittest.mock import MagicMock, patch
-
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
@@ -20,14 +19,14 @@ OPENROUTER = dict(
 
 def completion(content):
     response = MagicMock()
-    response.json.return_value = {"choices": [{"message": {"content": content}}]}
+    response.json.return_value = {"model": "vendor/chat", "choices": [{"message": {"content": content}}]}
     return response
 
 
 @override_settings(**OPENROUTER)
 class OpenRouterTests(TestCase):
     def setUp(self):
-        user = get_user_model().objects.create_user(username="or", password="x")
+        user = get_user_model().objects.create_user(email="or@example.com", password="x")
         self.conversation = Conversation.objects.create(user=user, language="en")
         self.conversation.turns.create(role="user", content="Hello Mira")
 
@@ -42,7 +41,7 @@ class OpenRouterTests(TestCase):
         payload = post.call_args.kwargs["json"]
         self.assertEqual(payload["model"], "vendor/chat")
         self.assertEqual(payload["models"], ["vendor/chat", "vendor/spare"])
-        self.assertEqual(payload["reasoning"], {"enabled": False})
+        self.assertEqual(payload["reasoning"], {"effort": "minimal", "exclude": True})
 
     @patch("tutor.services.httpx.post", return_value=completion('```json\n{"end": true}\n```'))
     def test_json_answers_are_parsed(self, post):

@@ -186,9 +186,11 @@ class OllamaTutor:
     ) -> str:
         if uses_openrouter():
             return self._openrouter_chat(messages, timeout, json_format, options, model)
+        model = model or default_chat_model()
+        self.used = ("ollama", model)
         # think=False: thinking models (qwen3) would otherwise reason for seconds before a
         # one-line reply; models without thinking accept and ignore it.
-        payload = {"model": model or default_chat_model(), "messages": messages, "stream": False, "think": False}
+        payload = {"model": model, "messages": messages, "stream": False, "think": False}
         if json_format:
             payload["format"] = "json"
         if options:
@@ -204,8 +206,9 @@ class OllamaTutor:
         if not settings.OPENROUTER_API_KEY:
             raise ValueError("OPENROUTER_API_KEY is not set")
         model = model or default_chat_model()
-        # reasoning off: like think=False for Ollama, a one-line reply should not wait on thinking.
-        payload = {"model": model, "messages": messages, "reasoning": {"enabled": False}}
+        # Least possible thinking, like think=False for Ollama (some free models cannot turn it
+        # off), and no reasoning text in the answer.
+        payload = {"model": model, "messages": messages, "reasoning": {"effort": "minimal", "exclude": True}}
         fallbacks = [m for m in settings.OPENROUTER_FALLBACK_MODELS if m != model]
         if fallbacks:
             payload["models"] = [model, *fallbacks][:3]  # OpenRouter accepts at most 3
@@ -214,8 +217,7 @@ class OllamaTutor:
         options = options or {}
         if "temperature" in options:
             payload["temperature"] = options["temperature"]
-        if "num_predict" in options:
-            payload["max_tokens"] = options["num_predict"]
+        # No max_tokens: on thinking models it also caps the reasoning and can leave no answer.
         response = httpx.post(
             f"{settings.OPENROUTER_URL}/chat/completions",
             json=payload,
@@ -223,14 +225,16 @@ class OllamaTutor:
             timeout=timeout,
         )
         response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
+        data = response.json()
+        content = data["choices"][0]["message"]["content"]
+        if not content or not content.strip():
+            raise ValueError("OpenRouter returned an empty response")
+        self.used = ("openrouter", data.get("model") or model)
         if json_format:
             content = content.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
         return content
 
-    @property
-    def provider(self) -> str:
-        return "openrouter" if uses_openrouter() else "ollama"
+    used: tuple[str, str] = ("ollama", "")  # provider and model that answered the last _chat
 
     def reply(self, conversation: Conversation, mode: str = "chat") -> TutorReply:
         """Mira's next line. mode: chat, or closing (answer the learner's goodbye)."""
@@ -251,9 +255,10 @@ class OllamaTutor:
             content = self._chat(messages, timeout=60, model=model).strip()
             if not content:
                 raise ValueError("Ollama returned an empty response")
+            provider, model = self.used
             return TutorReply(
                 content=content,
-                provider=self.provider,
+                provider=provider,
                 model=model,
                 latency_ms=int((perf_counter() - started) * 1000),
                 success=True,
@@ -299,7 +304,7 @@ class OllamaTutor:
             end = data["end"]
             if not isinstance(end, bool):
                 raise ValueError(f"Unexpected decision: {end!r}")
-            return EndDecision(end=end, provider=self.provider, latency_ms=int((perf_counter() - started) * 1000), success=True)
+            return EndDecision(end=end, provider=self.used[0], latency_ms=int((perf_counter() - started) * 1000), success=True)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return EndDecision(
                 end=says_goodbye(message, language.goodbye_phrases),

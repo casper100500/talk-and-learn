@@ -147,21 +147,22 @@ Set `OLLAMA_MODEL` to use another installed model. If Ollama is unavailable,
 the tutor endpoint returns a clearly marked fallback reply so the rest of the
 application remains testable.
 
-## Optional: hosted models through OpenRouter
+## Choosing OpenRouter (default) or Ollama
 
-Instead of Ollama, Mira can use a hosted model through [OpenRouter](https://openrouter.ai).
+`LLM_PROVIDER` picks where Mira's text comes from: `openrouter` (default) or `ollama`.
+With OpenRouter, Mira uses a hosted model through [OpenRouter](https://openrouter.ai).
 The key alone does not choose a model: OpenRouter routes to whichever model id you send.
 Create a git-ignored `.env` in the project root (next to `compose.yaml`):
 
 ```dotenv
 LLM_PROVIDER=openrouter
 OPENROUTER_API_KEY=sk-or-...
-OPENROUTER_MODEL=google/gemma-4-26b-a4b-it:free     # live chat (free)
+OPENROUTER_MODEL=meta/muse-ember-1.1:free           # live chat (free)
 OPENROUTER_REVIEW_MODEL=google/gemma-4-31b-it:free  # end-of-call corrections (free)
 ```
 
-Then `docker compose up -d backend` again. Remove `LLM_PROVIDER` (or set it to
-`ollama`) to go back to the local models.
+Then `docker compose up -d backend` again. Set `LLM_PROVIDER=ollama` to use the
+local models instead.
 
 Models ending in `:free` cost nothing but have a daily request limit, and their
 providers may log prompts: allow free endpoints in OpenRouter's privacy settings,
