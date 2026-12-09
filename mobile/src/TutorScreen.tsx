@@ -377,7 +377,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         {stage.height > 0 && <MiraAvatar state={avatarState} width={stage.width} height={stage.height} />}
         {subtitles && !thinking && !isRecording && miraLine ? (
           <View
-            style={[styles.captionBox, { maxHeight: Math.max(100, stage.height * 0.34) }]}
+            style={[styles.captionBox, { bottom: 42, backgroundColor: 'rgba(10,8,24,0.42)', padding: 10, maxHeight: Math.max(90, stage.height * 0.28) }]}
             accessibilityLiveRegion="polite"
           >
             {youLine ? <Text style={[styles.captionYou, { fontSize: 12 }]} numberOfLines={1}>{t.you}: {youLine}</Text> : null}
@@ -387,18 +387,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
             </ScrollView>
           </View>
         ) : null}
-        <View style={styles.hangUpSlot}>
-          <Pressable
-            accessibilityLabel="End call and see review"
-            // During Mira's spoken goodbye review, hanging up just stops her: the written review
-            // appears as soon as it is ready.
-            onPress={reviewing || pendingReview ? () => { voice.stop(); } : endCall}
-            disabled={processing || finishing}
-            style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed, (processing || finishing) && styles.buttonMuted]}
-          >
-            <HangUpIcon />
-          </Pressable>
-        </View>
       </View>
 
       <View style={[styles.callPanel, { paddingBottom: insets.bottom + 18 }]}>
@@ -409,13 +397,29 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           </View>
         ) : null}
         {error ? <Text style={[styles.callError, { fontSize: 12, padding: 6 }]} numberOfLines={2}>{error}</Text> : null}
-        <MicButton
-          mode={isRecording ? 'recording' : thinking || speaking || wrapping || ringing ? 'waiting' : 'idle'}
-          level={micLevel(recorderState.metering)}
-          busy={thinking || waitingForReview}
-          label={isRecording ? (handsFree ? t.listeningHandsFree : t.tapToSend) : handsFree && !thinking && !speaking && !wrapping && !ringing ? t.handsFreeReady : ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}
-          onPress={isRecording ? stopAndSend : () => { startRecording(); }}
-        />
+        {/* Hang up on the left of the microphone, like a phone call; an empty column on the right keeps the mic centred. */}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+          <View style={{ flex: 1, alignItems: 'center', paddingTop: 27 }}>
+            <Pressable
+              accessibilityLabel="End call and see review"
+              // During Mira's spoken goodbye review, hanging up just stops her: the written review
+              // appears as soon as it is ready.
+              onPress={reviewing || pendingReview ? () => { voice.stop(); } : endCall}
+              disabled={processing || finishing}
+              style={({ pressed }) => [styles.hangUpButton, { width: 58, height: 58, borderRadius: 29, borderWidth: 2 }, pressed && styles.hangUpButtonPressed, (processing || finishing) && styles.buttonMuted]}
+            >
+              <HangUpIcon />
+            </Pressable>
+          </View>
+          <MicButton
+            mode={isRecording ? 'recording' : thinking || speaking || wrapping || ringing ? 'waiting' : 'idle'}
+            level={micLevel(recorderState.metering)}
+            busy={thinking || waitingForReview}
+            label={isRecording ? (handsFree ? t.listeningHandsFree : t.tapToSend) : handsFree && !thinking && !speaking && !wrapping && !ringing ? t.handsFreeReady : ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}
+            onPress={isRecording ? stopAndSend : () => { startRecording(); }}
+          />
+          <View style={{ flex: 1 }} />
+        </View>
         <View style={{ flexDirection: 'row', alignSelf: 'center', borderRadius: 16, backgroundColor: '#2A2847', padding: 3 }}>
           {[false, true].map((on) => (
             <Pressable
