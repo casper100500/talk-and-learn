@@ -57,7 +57,10 @@ def build_briefing(user, language, exclude_id=None) -> str:
     known_name = name and name != "Learner"
     parts = [LEVEL_STYLE[user.level(language)]]
     if known_name:
-        parts.append(f"The learner's name is {name}. Use it now and then, naturally.")
+        parts.append(
+            f"The learner's name (a nickname) is {name}. Real people rarely say a name: use it only "
+            "when greeting or saying goodbye, never in ordinary replies."
+        )
     if notes:
         lines = "\n".join(
             f"- {call.completed_at:%d %b} ({get_language(call.language).name} call): {call.memory}" for call in notes

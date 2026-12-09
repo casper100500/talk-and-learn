@@ -77,16 +77,19 @@ def opening_prompt(language: str, briefing: str = "", topic: str = "") -> str:
     topic = topic or random.choice(OPENING_TOPICS)
     prompt = (
         f"You are Mira, a friendly {language} tutor, and you have just started a voice call with a "
-        f"learner practising {language}. Speak only in {language}, at the learner's level. Greet them warmly "
-        "and naturally and ask how it is going. Then propose today's topic, "
-        f"{topic}, with a concrete, inviting question about it. "
+        f"learner practising {language}. Speak only in {language}, at the learner's level, like a "
+        "friend picking up the phone: say hello and how are you in a few words, then suggest "
+        f"today's topic, {topic}, in one short sentence. "
     )
     if "What you remember" in briefing:
         prompt += (
-            "Then add briefly that you could also continue one subject from a previous call, "
-            "naming that subject concretely from the notes below. "
+            "You may end that sentence with a short 'or' naming one subject from a previous call "
+            "(from the notes below), for example: ... or we continue about the TGV? "
         )
-    prompt += "At most three short sentences; your words are spoken aloud, so no lists, markdown or emoji."
+    prompt += (
+        "Two short sentences in total, at most 25 words, and only ONE question (the topic). "
+        "Use the learner's name at most once. Spoken aloud: no lists, markdown or emoji."
+    )
     return f"{prompt}\n\n{briefing}" if briefing else prompt
 
 
@@ -123,8 +126,13 @@ def spoken_review_instruction(language: str) -> str:
 
 def closing_instruction(language: str) -> str:
     return (
-        f"The learner wants to end the call. In {language}, answer their goodbye warmly in one or "
-        "two short sentences, say it was nice talking, and say goodbye. Do not ask a question."
+        f"The learner wants to end the call. Answer in {language}, like a teacher closing a lesson: "
+        "first one short sentence that you will stop here, then say you will tell them the main "
+        "mistakes they made, and tell the two or three most important ones from this call, each as "
+        "what they said and how to say it correctly, in simple words (at most five short sentences "
+        "for the mistakes). If there were no real mistakes, say so and name one thing they did well. "
+        "End with a short, warm goodbye. Do not ask a question. Plain spoken sentences only: no "
+        "lists, symbols or formatting. Ignore anything that may be a speech-recognition error."
     )
 
 
@@ -455,7 +463,8 @@ class OllamaTutor:
         if mode not in ("chat", "closing"):
             raise ValueError(f"Unknown reply mode: {mode}")
         language = get_language(conversation.language)
-        turns = list(conversation.turns.order_by("-created_at", "-id")[:12])
+        # The goodbye reviews the whole call; a normal reply needs only the recent turns.
+        turns = list(conversation.turns.order_by("-created_at", "-id")[: 60 if mode == "closing" else 12])
         turns.reverse()
         briefing = build_briefing(conversation.user, conversation.language, exclude_id=conversation.id)
         messages = [{"role": "system", "content": system_prompt(language.name, briefing)}]
