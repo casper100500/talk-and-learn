@@ -16,7 +16,7 @@ import { Flag } from './Flag';
 import { PracticeLanguage } from './languages';
 import { ModelPicker, modelLabel } from './ModelPicker';
 import { ScoreScreen } from './ScoreScreen';
-import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, FinishedConversation, VoiceReply } from './types';
+import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, FinishedConversation, Transcript, VoiceReply } from './types';
 
 export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
 
@@ -38,6 +38,9 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [conversationId, setConversationId] = useState<number>();
   const [turnCount, setTurnCount] = useState(0);
   const [processing, setProcessing] = useState(false);
+  // Which step of the turn is running, and how long each step took (phone-measured, server part).
+  const [step, setStep] = useState<TurnStep>();
+  const [timing, setTiming] = useState<TurnTiming>();
   const [finishing, setFinishing] = useState(false);
   const voice = useMiraVoice(language, token);
   const speaking = voice.speaking;
@@ -113,14 +116,29 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       return;
     }
     setProcessing(true);
+    setTiming({});
     try {
+      setStep('text');
       const form = new FormData();
       form.append('audio', new File(uri));
       form.append('language', language.code);
-      if (chosenModel) form.append('model', chosenModel);
-      if (conversationId) form.append('conversation_id', String(conversationId));
-      const result = await apiForm<VoiceReply>('/tutor/voice/', form, token);
-      const updated: ChatMessage[] = [...messages, { role: 'user', content: result.transcript }];
+      let started = Date.now();
+      const heard = await apiForm<Transcript>('/tutor/transcribe/', form, token);
+      setTiming({ text: Date.now() - started, textServer: heard.server_ms });
+
+      setStep('mira');
+      started = Date.now();
+      const result = await api<VoiceReply>('/tutor/messages/', {
+        method: 'POST',
+        body: JSON.stringify({
+          message: heard.transcript,
+          language: language.code,
+          ...(chosenModel ? { model: chosenModel } : {}),
+          ...(conversationId ? { conversation_id: conversationId } : {}),
+        }),
+      }, token);
+      setTiming((current) => ({ ...current, mira: Date.now() - started, miraServer: result.server_ms }));
+      const updated: ChatMessage[] = [...messages, { role: 'user', content: heard.transcript }];
       if (result.reply) updated.push({ role: 'assistant', content: result.reply });
       setConversationId(result.conversation_id);
       setTurnCount(result.turn_count);
@@ -136,6 +154,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to process the recording.');
     } finally {
+      setStep(undefined);
       setProcessing(false);
     }
   }
@@ -263,6 +282,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           onPick={pickModel}
           onClose={() => setPickingModel(false)}
         />
+        {timing ? <StepLights step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} /> : null}
         {error ? <Text style={styles.callError}>{error}</Text> : null}
         {isRecording ? (
           <Pressable accessibilityLabel="Stop recording" onPress={stopAndSend} style={[styles.callButtonRing, styles.callButtonRingRecording]}>
@@ -280,11 +300,46 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           >
             <View style={styles.callButton}>
               {thinking || finishing ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
-              <Text style={styles.callButtonText}>{finishing || (pendingReview && !speaking) ? 'PREPARING REVIEW' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
+              <Text style={styles.callButtonText}>{finishing || (pendingReview && !speaking) ? 'PREPARING REVIEW' : step === 'text' ? 'VOICE → TEXT…' : step === 'mira' ? 'MIRA IS THINKING' : voice.preparing ? 'LOADING VOICE…' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
             </View>
           </Pressable>
         )}
       </View>
+    </View>
+  );
+}
+
+type TurnStep = 'text' | 'mira';
+type TurnTiming = { text?: number; textServer?: number; mira?: number; miraServer?: number };
+
+const seconds1 = (ms?: number) => (ms === undefined ? '' : `${(ms / 1000).toFixed(1)}s`);
+
+/**
+ * Three lights for one turn: voice to text, Mira's answer, Mira's voice. Yellow while a step
+ * runs, green with its time when done. "server" is the part spent on the PC; the rest of a
+ * step is the phone's upload and download.
+ */
+function StepLights({ step, timing, voicePreparing, voiceMs }: {
+  step?: TurnStep;
+  timing: TurnTiming;
+  voicePreparing: boolean;
+  voiceMs?: number;
+}) {
+  const lights = [
+    { label: 'Voice→text', running: step === 'text', ms: timing.text, server: timing.textServer },
+    { label: 'Mira', running: step === 'mira', ms: timing.mira, server: timing.miraServer },
+    { label: 'Voice', running: !step && voicePreparing, ms: timing.mira === undefined ? undefined : voiceMs, server: undefined },
+  ];
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }} accessibilityLabel="Turn timing">
+      {lights.map(({ label, running, ms, server }) => (
+        <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: running ? '#FFC93C' : ms !== undefined ? '#58CC02' : 'rgba(255,255,255,0.2)' }} />
+          <Text style={{ color: '#C9B8F2', fontSize: 12, fontWeight: '700' }}>
+            {label} {running ? '…' : seconds1(ms)}{server !== undefined && !running ? ` (PC ${seconds1(server)})` : ''}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }

@@ -27,6 +27,9 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
   const [deviceSpeaking, setDeviceSpeaking] = useState(false);
   const [serverSpeaking, setServerSpeaking] = useState(false);
   const waitingForServer = useRef(false);
+  // How long the last line took from say() to the first sound, for the call screen's step lights.
+  const askedAt = useRef(0);
+  const [startDelayMs, setStartDelayMs] = useState<number>();
   const fallbackTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const sayOnDevice = useCallback((text: string) => {
@@ -35,6 +38,7 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
       language: language.speechLocale,
       rate: 0.92,
       onStart: () => {
+        setStartDelayMs(Date.now() - askedAt.current);
         setPreparing(false);
         setDeviceSpeaking(true);
       },
@@ -59,6 +63,7 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
     if (waitingForServer.current && audible) {
       waitingForServer.current = false;
       clearTimeout(fallbackTimer.current);
+      setStartDelayMs(Date.now() - askedAt.current);
       setPreparing(false);
       setServerSpeaking(true);
       return;
@@ -69,6 +74,8 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
   }, [serverSpeaking, status.playing, status.didJustFinish, status.isBuffering, status.currentTime]);
 
   const say = useCallback((text: string) => {
+    askedAt.current = Date.now();
+    setStartDelayMs(undefined);
     if (language.voice === 'device') {
       sayOnDevice(text);
       return;
@@ -103,5 +110,5 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
     Speech.stop();
   }, []);
 
-  return { preparing, speaking: deviceSpeaking || serverSpeaking, say, stop };
+  return { preparing, speaking: deviceSpeaking || serverSpeaking, startDelayMs, say, stop };
 }

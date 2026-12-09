@@ -26,9 +26,18 @@ export type ConversationScore = {
 export type ChatModel = { name: string; size_gb: number | null; parameters: string; family: string; default: boolean };
 export type ChatModels = { default: string; review_model: string; models: ChatModel[] };
 
+export type Transcript = {
+  transcript: string;
+  /** Time the server spent on Whisper; the rest of the wait is the upload. */
+  server_ms: number;
+};
+
 export type VoiceReply = {
   conversation_id: number;
-  transcript: string;
+  /** Only from /tutor/voice/; /tutor/messages/ already knows the text. */
+  transcript?: string;
+  /** Time the server spent on Mira's answer (and the review when the call ends). */
+  server_ms?: number;
   reply: string;
   provider: string;
   /** Model (Ollama or OpenRouter) that wrote this reply. */
