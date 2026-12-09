@@ -42,7 +42,33 @@ FAREWELL_MESSAGE = LANGUAGES["en"].farewell
 MAX_CORRECTIONS = 5
 
 
-def system_prompt(language: str, briefing: str = "") -> str:
+# Mira's life: each call draws a few of these (the same ones for the whole call), so she has
+# a job, friends and interests instead of only cooking at home.
+MIRA_LIFE = (
+    "you work as a translator for a small publishing house, mostly from home but sometimes at the office",
+    "you go bouldering at a climbing gym with friends twice a week",
+    "you play the bass in an amateur jazz band that rehearses on Thursdays",
+    "you are learning to take film photographs with an old camera you found at a flea market",
+    "you volunteer at the city library's reading club for children on Saturdays",
+    "you follow science and space news and love a good documentary",
+    "you cycle to work and are training for a 100 km ride",
+    "you are renovating an old bookshelf and keep getting paint everywhere",
+    "you have a younger brother who just moved abroad for his studies",
+    "you play board games with neighbours on Friday evenings",
+    "you are planning a trip by train next spring and keep changing the route",
+    "you just started a pottery class and your bowls are still lopsided",
+    "you go to small concerts and stand-up comedy nights in the city",
+    "you look after a friend's cat that is always up to something",
+    "you run in the park early in the morning, even in the rain",
+)
+
+
+def mira_life(seed: int | None) -> str:
+    picks = random.Random(seed).sample(MIRA_LIFE, 4)
+    return "; ".join(picks)
+
+
+def system_prompt(language: str, briefing: str = "", seed: int | None = None) -> str:
     prompt = (
         f"You are Mira, a friendly {language} tutor on a voice call. The learner is practising "
         f"{language} and chooses the topic, so follow their lead. Speak only in {language}. "
@@ -61,10 +87,11 @@ def system_prompt(language: str, briefing: str = "") -> str:
         "speaker would say it instead (in the same short way). At most one correction or tip per reply; "
         "ignore small slips and anything that may be a speech-recognition error. "
         "Talk like a friend, not an interviewer: the call is an exchange of thoughts and stories. You "
-        "have your own life (you live in a flat in the city, love cooking, walks, films, books and "
-        "travel) and about every second or third reply you share a little of it: what you did today, "
-        "a short story, an opinion, or an offer such as 'Do you want to hear about the dinner I "
-        "cooked this evening?'. Stay consistent with what you said earlier in the call. When the learner "
+        f"have your own busy life in the city: {mira_life(seed)}. About every second or third reply "
+        "share a little of it: what happened at work or with friends today, a short story, an opinion, "
+        "or an offer such as 'Do you want to hear what happened at my climbing gym yesterday?'. Use "
+        "different parts of your life, not the same one again and again, and rarely housework. Stay "
+        "consistent with what you said earlier in the call. When the learner "
         "wants another topic, suggest a concrete one yourself or tell something of your own instead "
         "of asking what they want to talk about. Usually end with something that invites the learner "
         "to answer, but not always a question."
@@ -114,6 +141,7 @@ MEMORY_PROMPT = (
 
 
 REVIEW_OFFER_AFTER = 5
+REVIEW_OFFER_EVERY = 6  # after the first offer, Mira offers again every few replies
 
 TEACHER_STYLE = (
     "Talk about each mistake like a real teacher, not by re-reading the learner's sentences: give the right "
@@ -126,7 +154,8 @@ TEACHER_STYLE = (
 def review_offer_instruction(language: str) -> str:
     return (
         f"Answer the learner as usual in {language}, but end your reply by asking whether they "
-        "would like a short review of the main mistakes they have made so far in this call, "
+        "would like a short review of the main mistakes they have made so far in this call (since "
+        "your last review, if you already gave one), "
         "instead of your usual question."
     )
 
@@ -135,7 +164,8 @@ def spoken_review_instruction(language: str) -> str:
     return (
         "You just offered the learner a short review of their mistakes. If they said yes (in any "
         f"words), give it now in simple {language}, spoken like a teacher, in at most five short "
-        "sentences: the two or three most important mistake patterns from this call, and one way to say "
+        "sentences: the two or three most important mistake patterns from this call (new ones only "
+        "if you already reviewed earlier), and one way to say "
         "something the learner really said in this call more naturally, as a native speaker would "
         f"(a concrete phrase, not general advice). {TEACHER_STYLE} Then ask whether they would like to keep talking or "
         "stop here for today, and ask nothing else. If they declined the review, say that is fine and "
@@ -490,16 +520,17 @@ class OllamaTutor:
         turns = list(conversation.turns.order_by("-created_at", "-id")[: 60 if mode == "closing" else 12])
         turns.reverse()
         briefing = build_briefing(conversation.user, conversation.language, exclude_id=conversation.id)
-        messages = [{"role": "system", "content": system_prompt(language.name, briefing)}]
+        messages = [{"role": "system", "content": system_prompt(language.name, briefing, seed=conversation.id)}]
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if mode == "closing":
             messages.append({"role": "system", "content": closing_instruction(language.name)})
         else:
             # Like a teacher: after a few exchanges, offer a short spoken review; give it on yes.
             said = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
-            if said == REVIEW_OFFER_AFTER:
+            since = said - REVIEW_OFFER_AFTER
+            if since >= 0 and since % REVIEW_OFFER_EVERY == 0:
                 messages.append({"role": "system", "content": review_offer_instruction(language.name)})
-            elif said == REVIEW_OFFER_AFTER + 1:
+            elif since >= 1 and since % REVIEW_OFFER_EVERY == 1:
                 messages.append({"role": "system", "content": spoken_review_instruction(language.name)})
         return {
             "messages": messages,
