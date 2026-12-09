@@ -133,6 +133,18 @@ class TutorTests(APITestCase):
         self.assertIsInstance(response.data["server_ms"], int)
         self.assertEqual(transcribe.call_args.args[1], "fr")
 
+    @patch.object(OllamaTutor, "feedback", return_value={"summary": "s", "corrections": [], "reviewed": True})
+    @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
+    def test_goodbye_answers_first_and_the_review_follows_on_finish(self, _post, feedback):
+        response = self.client.post(
+            "/api/tutor/messages/", {"message": "Merci, au revoir !", "language": "fr", "defer_review": True}, format="json"
+        )
+        self.assertTrue(response.data["completed"])
+        self.assertIsNone(response.data["feedback"])
+        feedback.assert_not_called()
+        finish = self.client.post(f"/api/tutor/conversations/{response.data['conversation_id']}/finish/")
+        self.assertEqual(finish.data["feedback"]["summary"], "s")
+
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
     def test_message_reports_server_time(self, _post):
         response = self.client.post("/api/tutor/messages/", {"message": "Hello Mira", "language": "en"}, format="json")

@@ -32,6 +32,14 @@ export type Transcript = {
   server_ms: number;
 };
 
+export type CallStart = {
+  conversation_id: number;
+  /** Mira's greeting with topic ideas, written for this learner. */
+  opening: string;
+  provider: string;
+  model: string;
+};
+
 export type VoiceReply = {
   conversation_id: number;
   /** Only from /tutor/voice/; /tutor/messages/ already knows the text. */

@@ -12,6 +12,8 @@ def validate_chat_model(value):
 
 class TutorMessageSerializer(serializers.Serializer):
     message = serializers.CharField(max_length=4000, trim_whitespace=True)
+    # True: on goodbye, answer at once and let the finish endpoint run the review.
+    defer_review = serializers.BooleanField(default=False)
     conversation_id = serializers.IntegerField(required=False)
     lesson_id = serializers.IntegerField(required=False)
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
@@ -35,3 +37,8 @@ class TutorVoiceSerializer(serializers.Serializer):
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
     model = serializers.CharField(max_length=100, required=False, allow_blank=True, validators=[validate_chat_model])
 
+
+
+class TutorCallStartSerializer(serializers.Serializer):
+    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
+    model = serializers.CharField(max_length=100, required=False, allow_blank=True, validators=[validate_chat_model])

@@ -48,6 +48,7 @@ class ModelRun(models.Model):
         CHECK_IN = "check_in", "Continue question (older calls)"
         DECISION = "decision", "End-of-call check"
         FAREWELL = "farewell", "Farewell"
+        OPENING = "opening", "Opening greeting"
 
     conversation = models.ForeignKey(Conversation, related_name="model_runs", on_delete=models.CASCADE)
     purpose = models.CharField(max_length=20, choices=Purpose.choices, default=Purpose.REPLY)
