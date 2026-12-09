@@ -11,6 +11,7 @@ from django.conf import settings
 from .languages import LANGUAGES, get_language
 from .memory import build_briefing
 from .models import Conversation
+from .ollama_models import default_chat_model, review_model, uses_openrouter
 
 
 @dataclass(frozen=True)
@@ -116,7 +117,11 @@ def check_prompt(language: str) -> str:
 
 def chat_model_for(conversation: Conversation) -> str:
     """The model Mira uses in this call: the learner's pick, or the configured default."""
-    return conversation.chat_model or settings.OLLAMA_MODEL
+    picked = conversation.chat_model
+    # A call started on local Ollama keeps a local name; OpenRouter ids are "vendor/model".
+    if picked and ("/" in picked) == uses_openrouter():
+        return picked
+    return default_chat_model()
 
 
 def normalize_text(text: str) -> str:
@@ -179,9 +184,11 @@ class OllamaTutor:
         options: dict | None = None,
         model: str | None = None,
     ) -> str:
+        if uses_openrouter():
+            return self._openrouter_chat(messages, timeout, json_format, options, model)
         # think=False: thinking models (qwen3) would otherwise reason for seconds before a
         # one-line reply; models without thinking accept and ignore it.
-        payload = {"model": model or settings.OLLAMA_MODEL, "messages": messages, "stream": False, "think": False}
+        payload = {"model": model or default_chat_model(), "messages": messages, "stream": False, "think": False}
         if json_format:
             payload["format"] = "json"
         if options:
@@ -189,6 +196,36 @@ class OllamaTutor:
         response = httpx.post(f"{settings.OLLAMA_URL}/api/chat", json=payload, timeout=timeout)
         response.raise_for_status()
         return response.json()["message"]["content"]
+
+    def _openrouter_chat(
+        self, messages: list[dict], timeout: int, json_format: bool, options: dict | None, model: str | None
+    ) -> str:
+        """Same contract as the Ollama call, through OpenRouter's OpenAI-compatible API."""
+        if not settings.OPENROUTER_API_KEY:
+            raise ValueError("OPENROUTER_API_KEY is not set")
+        payload = {"model": model or default_chat_model(), "messages": messages}
+        if json_format:
+            payload["response_format"] = {"type": "json_object"}
+        options = options or {}
+        if "temperature" in options:
+            payload["temperature"] = options["temperature"]
+        if "num_predict" in options:
+            payload["max_tokens"] = options["num_predict"]
+        response = httpx.post(
+            f"{settings.OPENROUTER_URL}/chat/completions",
+            json=payload,
+            headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}", "X-Title": "Talk and Learn"},
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        if json_format:
+            content = content.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+        return content
+
+    @property
+    def provider(self) -> str:
+        return "openrouter" if uses_openrouter() else "ollama"
 
     def reply(self, conversation: Conversation, mode: str = "chat") -> TutorReply:
         """Mira's next line. mode: chat, or closing (answer the learner's goodbye)."""
@@ -211,7 +248,7 @@ class OllamaTutor:
                 raise ValueError("Ollama returned an empty response")
             return TutorReply(
                 content=content,
-                provider="ollama",
+                provider=self.provider,
                 model=model,
                 latency_ms=int((perf_counter() - started) * 1000),
                 success=True,
@@ -220,8 +257,8 @@ class OllamaTutor:
             last_message = turns[-1].content if turns else ""
             return TutorReply(
                 content=language.farewell if mode == "closing" else (
-                    "The local tutor is offline, but your message was saved. "
-                    f'You wrote: “{last_message}” Start Ollama and send another message '
+                    "The AI tutor is offline, but your message was saved. "
+                    f'You wrote: “{last_message}” Check Ollama/OpenRouter and send another message '
                     "to continue the AI conversation."
                 ),
                 provider="fallback",
@@ -257,7 +294,7 @@ class OllamaTutor:
             end = data["end"]
             if not isinstance(end, bool):
                 raise ValueError(f"Unexpected decision: {end!r}")
-            return EndDecision(end=end, provider="ollama", latency_ms=int((perf_counter() - started) * 1000), success=True)
+            return EndDecision(end=end, provider=self.provider, latency_ms=int((perf_counter() - started) * 1000), success=True)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return EndDecision(
                 end=says_goodbye(message, language.goodbye_phrases),
@@ -285,7 +322,7 @@ class OllamaTutor:
                 timeout=REVIEW_TIMEOUT,
                 json_format=True,
                 options=STRICT,
-                model=settings.OLLAMA_REVIEW_MODEL,
+                model=review_model(),
             ))
             return data.get("valid") is True
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
@@ -304,7 +341,7 @@ class OllamaTutor:
                 [{"role": "system", "content": MEMORY_PROMPT}, {"role": "user", "content": transcript}],
                 timeout=REVIEW_TIMEOUT,
                 options={"temperature": 0.2, "num_predict": 90, "repeat_penalty": 1.15},
-                model=settings.OLLAMA_REVIEW_MODEL,
+                model=review_model(),
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return ""
@@ -316,7 +353,7 @@ class OllamaTutor:
             timeout=REVIEW_TIMEOUT,
             json_format=True,
             options=STRICT,
-            model=settings.OLLAMA_REVIEW_MODEL,
+            model=review_model(),
         ))
         item = line_correction(line, data)
         return item if item and self.correction_holds(language, item) else None
@@ -356,7 +393,7 @@ class OllamaTutor:
                 ],
                 timeout=REVIEW_TIMEOUT,
                 options={"temperature": 0.3, "num_predict": 70, "repeat_penalty": 1.15},
-                model=settings.OLLAMA_REVIEW_MODEL,
+                model=review_model(),
             ).strip()
             answered += 1
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
@@ -364,7 +401,7 @@ class OllamaTutor:
 
         if not answered:
             return {
-                "summary": "Conversation completed. Start Ollama to generate detailed corrections.",
+                "summary": "Conversation completed. Start the AI tutor to generate detailed corrections.",
                 "corrections": [],
                 "reviewed": False,
             }

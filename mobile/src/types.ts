@@ -31,7 +31,7 @@ export type VoiceReply = {
   transcript: string;
   reply: string;
   provider: string;
-  /** Ollama model that wrote this reply. */
+  /** Model (Ollama or OpenRouter) that wrote this reply. */
   model: string;
   turn_count: number;
   /** True when the learner said goodbye: `reply` is Mira's farewell and the review is included. */

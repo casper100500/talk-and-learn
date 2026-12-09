@@ -147,6 +147,23 @@ Set `OLLAMA_MODEL` to use another installed model. If Ollama is unavailable,
 the tutor endpoint returns a clearly marked fallback reply so the rest of the
 application remains testable.
 
+## Optional: hosted models through OpenRouter
+
+Instead of Ollama, Mira can use a hosted model through [OpenRouter](https://openrouter.ai).
+The key alone does not choose a model: OpenRouter routes to whichever model id you send.
+Create a git-ignored `.env` in the project root (next to `compose.yaml`):
+
+```dotenv
+LLM_PROVIDER=openrouter
+OPENROUTER_API_KEY=sk-or-...
+OPENROUTER_MODEL=google/gemini-3.1-flash-lite      # live chat: fast and cheap
+OPENROUTER_REVIEW_MODEL=openai/gpt-4.1-mini        # end-of-call corrections
+OPENROUTER_CHAT_MODELS=openai/gpt-4o-mini          # optional extra picks in a call
+```
+
+Then `docker compose up -d backend` again. Remove `LLM_PROVIDER` (or set it to
+`ollama`) to go back to the local models. Usage is billed per token on OpenRouter.
+
 ## Build and install the Android app
 
 ```powershell

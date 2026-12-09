@@ -124,7 +124,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       if (result.reply) updated.push({ role: 'assistant', content: result.reply });
       setConversationId(result.conversation_id);
       setTurnCount(result.turn_count);
-      if (result.provider === 'ollama') setLastModel(result.model);
+      if (result.provider !== 'fallback') setLastModel(result.model);
       setMessages(updated);
       if (result.reply) voice.say(result.reply);
       if (result.completed && result.feedback) {
