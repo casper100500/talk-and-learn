@@ -31,3 +31,43 @@ class CallStartTests(APITestCase):
         self.assertEqual(response.data["opening"], get_language("fr").opening)
         self.assertEqual(response.data["provider"], "fallback")
         self.assertIsNone(Conversation.objects.get(id=response.data["conversation_id"]).completed_at)
+
+
+class CallListTests(APITestCase):
+    def test_recent_finished_calls_of_the_language_newest_first(self):
+        from django.utils import timezone
+
+        user = get_user_model().objects.create_user("lister@example.com", "StrongPass123!")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")
+        older = Conversation.objects.create(user=user, language="fr", completed_at=timezone.now() - timezone.timedelta(days=1), memory="Talked about Luigi.")
+        older.turns.create(role="user", content="Je préfère Luigi.")
+        newer = Conversation.objects.create(
+            user=user, language="fr", completed_at=timezone.now(),
+            feedback={"reviewed": True, "corrections": [{"original": "a", "better": "b", "mistakes": [{}, {}]}]},
+        )
+        newer.turns.create(role="user", content="Je vais au maison.")
+        Conversation.objects.create(user=user, language="fr")  # unfinished: not listed
+        Conversation.objects.create(user=user, language="en", completed_at=timezone.now())  # other language
+
+        calls = self.client.get("/api/tutor/conversations/?language=fr").data["calls"]
+        self.assertEqual([c["id"] for c in calls], [newer.id, older.id])
+        self.assertEqual((calls[0]["topic"], calls[0]["mistakes"], calls[0]["replies"]), ("Je vais au maison.", 2, 1))
+        self.assertEqual(calls[1]["topic"], "Talked about Luigi.")
+
+
+class SpokenReviewTests(APITestCase):
+    def _request(self, said):
+        from tutor.services import OllamaTutor
+
+        user = get_user_model().objects.create_user(f"spoken{said}@example.com", "StrongPass123!")
+        conversation = Conversation.objects.create(user=user, language="fr")
+        for n in range(said):
+            conversation.turns.create(role="assistant", content=f"Question {n} ?")
+            conversation.turns.create(role="user", content=f"Réponse {n}.")
+        return [m["content"] for m in OllamaTutor()._reply_request(conversation, "chat")["messages"] if m["role"] == "system"]
+
+    def test_offer_after_five_messages_then_review_on_the_next(self):
+        self.assertFalse(any("short review" in m for m in self._request(4)))
+        self.assertTrue(any("would like a short review" in m for m in self._request(5)))
+        self.assertTrue(any("You just offered the learner a short review" in m for m in self._request(6)))
+        self.assertFalse(any("short review" in m for m in self._request(7)))

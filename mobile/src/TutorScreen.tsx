@@ -254,13 +254,14 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     ]);
   }
 
+  const waitingForReview = finishing || ((reviewing || !!pendingReview) && !speaking && !voice.preparing);
   if (review) return <ReviewScreen review={review} onExit={onExit} />;
   if (ringing) return <CallingScreen language={language} onCancel={leaveCall} />;
+  if (waitingForReview) return <PreparingReview />;
 
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
   const wrapping = finishing || reviewing || !!pendingReview;
-  const waitingForReview = finishing || ((reviewing || !!pendingReview) && !speaking && !voice.preparing);
   // Subtitles: Mira's latest line, and what speech recognition heard from the learner before it.
   const lastMiraIndex = messages.map((message) => message.role).lastIndexOf('assistant');
   const miraLine = lastMiraIndex >= 0 ? messages[lastMiraIndex]!.content : '';
@@ -343,7 +344,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           onPick={pickModel}
           onClose={() => setPickingModel(false)}
         />
-        {timing ? <StepLights step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} /> : null}
+        <StepLights step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
         {error ? <Text style={styles.callError}>{error}</Text> : null}
         {isRecording ? (
           <Pressable accessibilityLabel="Stop recording" onPress={stopAndSend} style={[styles.callButtonRing, styles.callButtonRingRecording]}>
@@ -361,7 +362,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           >
             <View style={styles.callButton}>
               {thinking || waitingForReview ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
-              <Text style={styles.callButtonText}>{ringing ? 'CALLING MIRA…' : waitingForReview ? 'PREPARING REVIEW' : step === 'text' ? 'VOICE → TEXT…' : step === 'mira' ? 'MIRA IS THINKING' : voice.preparing ? 'LOADING VOICE…' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
+              <Text style={styles.callButtonText}>{ringing ? 'CALLING MIRA…' : waitingForReview ? 'PREPARING REVIEW' : thinking ? 'MIRA IS THINKING' : speaking ? 'MIRA IS SPEAKING' : 'TAP TO SPEAK'}</Text>
             </View>
           </Pressable>
         )}
@@ -373,34 +374,47 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 type TurnStep = 'text' | 'mira';
 type TurnTiming = { text?: number; textServer?: number; mira?: number; miraServer?: number };
 
-const seconds1 = (ms?: number) => (ms === undefined ? '' : `${(ms / 1000).toFixed(1)}s`);
-
 /**
- * Three lights for one turn: voice to text, Mira's answer, Mira's voice. Yellow while a step
- * runs, green with its time when done. "server" is the part spent on the PC; the rest of a
- * step is the phone's upload and download.
+ * Three tiny lights for the turn in progress: voice to text, AI answer, Mira's voice.
+ * Grey = waiting, yellow = running, green = done. Fixed size, so nothing on screen moves;
+ * the measured times are only in the accessibility label.
  */
 function StepLights({ step, timing, voicePreparing, voiceMs }: {
   step?: TurnStep;
-  timing: TurnTiming;
+  timing?: TurnTiming;
   voicePreparing: boolean;
   voiceMs?: number;
 }) {
+  const t = timing ?? {};
   const lights = [
-    { label: 'Voice→text', running: step === 'text', ms: timing.text, server: timing.textServer },
-    { label: 'Mira', running: step === 'mira', ms: timing.mira, server: timing.miraServer },
-    { label: 'Voice', running: !step && voicePreparing, ms: timing.mira === undefined ? undefined : voiceMs, server: undefined },
+    { label: 'Voice', running: step === 'text', done: t.text !== undefined, ms: t.text },
+    { label: 'AI', running: step === 'mira', done: t.mira !== undefined, ms: t.mira },
+    { label: 'Reply', running: !step && voicePreparing, done: t.mira !== undefined && voiceMs !== undefined, ms: voiceMs },
   ];
+  const described = lights.map((l) => `${l.label} ${l.running ? 'running' : l.ms !== undefined ? `${(l.ms / 1000).toFixed(1)} seconds` : 'waiting'}`).join(', ');
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }} accessibilityLabel="Turn timing">
-      {lights.map(({ label, running, ms, server }) => (
-        <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: running ? '#FFC93C' : ms !== undefined ? '#58CC02' : 'rgba(255,255,255,0.2)' }} />
-          <Text style={{ color: '#C9B8F2', fontSize: 12, fontWeight: '700' }}>
-            {label} {running ? '…' : seconds1(ms)}{server !== undefined && !running ? ` (PC ${seconds1(server)})` : ''}
-          </Text>
+    <View accessibilityLabel={`Turn steps: ${described}`} style={{ height: 14, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
+      {lights.map(({ label, running, done }) => (
+        <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: running ? '#FFC93C' : done && timing ? '#58CC02' : 'rgba(255,255,255,0.18)' }} />
+          <Text style={{ color: 'rgba(201,184,242,0.7)', fontSize: 10, fontWeight: '700', width: 32 }}>{label}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** After the call: its own quiet screen while the review is written on the PC. */
+function PreparingReview() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.callPage, { alignItems: 'center', justifyContent: 'center', gap: 18, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <StatusBar style="light" />
+      <ActivityIndicator color="#C9B8F2" size="large" />
+      <Text style={{ color: '#FFF', fontSize: 24, fontWeight: '900' }}>Call ended</Text>
+      <Text style={{ color: '#C9B8F2', fontSize: 16, textAlign: 'center', paddingHorizontal: 40, lineHeight: 22 }}>
+        Mira is preparing your review.{'\n'}This takes about 15 seconds.
+      </Text>
     </View>
   );
 }

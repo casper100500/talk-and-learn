@@ -250,6 +250,38 @@ class TutorFinishView(APIView):
         return Response(review_payload(conversation))
 
 
+RECENT_CALLS = 30
+
+
+class TutorCallListView(APIView):
+    """Recent finished calls in one language, newest first, for the video call menu."""
+
+    def get(self, request):
+        language = get_language(request.query_params.get("language")).code
+        calls = (
+            Conversation.objects.filter(user=request.user, language=language, completed_at__isnull=False)
+            .order_by("-completed_at")[:RECENT_CALLS]
+        )
+        items = []
+        for call in calls:
+            learner_lines = list(
+                call.turns.filter(role=ConversationTurn.Role.USER).order_by("created_at", "id").values_list("content", flat=True)
+            )
+            feedback = call.feedback or {}
+            items.append({
+                "id": call.id,
+                "language": call.language,
+                "completed_at": call.completed_at,
+                # Mira's memory note names the topics; the first thing said is the fallback.
+                "topic": call.memory or (learner_lines[0] if learner_lines else ""),
+                "replies": len(learner_lines),
+                "mistakes": sum(len(c.get("mistakes") or [c]) for c in feedback.get("corrections") or []),
+                "reviewed": bool(feedback.get("reviewed")),
+                "score": (call.score or {}).get("overall"),
+            })
+        return Response({"calls": items})
+
+
 class TutorConversationView(APIView):
     """Reopen the review of a finished call from the progress dashboard."""
 

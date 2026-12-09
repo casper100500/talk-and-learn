@@ -11,6 +11,7 @@ import { LANGUAGES, PracticeLanguage } from './src/languages';
 import { PracticeScreen } from './src/PracticeScreen';
 import { ProgressScreen } from './src/ProgressScreen';
 import { styles } from './src/theme';
+import { CallsScreen } from './src/CallsScreen';
 import { TutorScreen } from './src/TutorScreen';
 import { Screen, User } from './src/types';
 
@@ -73,7 +74,11 @@ export default function App() {
     if (!language || screen === 'language') {
       return <LanguagePicker current={language} onPick={pickLanguage} onBack={language ? home : undefined} />;
     }
-    if (screen === 'call') return <TutorScreen token={token} language={language} onExit={home} />;
+    // After a call (and its review) the learner lands back in the call menu with the call listed.
+    if (screen === 'call') return <TutorScreen token={token} language={language} onExit={() => setScreen('calls')} />;
+    if (screen === 'calls') {
+      return <CallsScreen token={token} language={language} onCall={() => setScreen('call')} onExit={home} />;
+    }
     if (screen === 'practice') {
       return <PracticeScreen token={token} language={language} onExit={home} onCall={() => setScreen('call')} />;
     }

@@ -10,7 +10,7 @@ import { PracticeLanguage } from './languages';
 import { styles } from './theme';
 import { Progress } from './types';
 
-type Activity = 'call' | 'practice' | 'progress';
+type Activity = 'calls' | 'practice' | 'progress';
 
 /** Activity menu: pick a video call, sentence correction, or the results dashboard. */
 export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
@@ -61,7 +61,7 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
           subtitle={callLine}
           color="#2FB2F2"
           icon={<VideoIcon />}
-          onPress={() => onOpen('call')}
+          onPress={() => onOpen('calls')}
         />
         <ActivityCard
           title="Practise my mistakes"

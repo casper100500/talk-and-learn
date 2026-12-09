@@ -58,7 +58,19 @@ export type VoiceReply = {
   feedback: ConversationFeedback | null;
   score: ConversationScore | null;
 };
-export type Screen = 'home' | 'call' | 'practice' | 'progress' | 'language';
+export type Screen = 'home' | 'calls' | 'call' | 'practice' | 'progress' | 'language';
+
+/** A finished call in the video call menu. */
+export type RecentCall = {
+  id: number;
+  language: string;
+  completed_at: string;
+  topic: string;
+  replies: number;
+  mistakes: number;
+  reviewed: boolean;
+  score: number | null;
+};
 
 export type FinishedConversation = {
   conversation_id: number;
