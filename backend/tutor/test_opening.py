@@ -71,3 +71,23 @@ class SpokenReviewTests(APITestCase):
         self.assertTrue(any("would like a short review" in m for m in self._request(5)))
         self.assertTrue(any("You just offered the learner a short review" in m for m in self._request(6)))
         self.assertFalse(any("short review" in m for m in self._request(7)))
+
+
+class NoSpeechTests(APITestCase):
+    def test_silence_is_reported_as_no_speech_not_as_a_failure(self):
+        import httpx
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from tutor.services import WhisperTranscriber
+
+        user = get_user_model().objects.create_user("quiet@example.com", "StrongPass123!")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")
+        silence = httpx.HTTPStatusError(
+            "422", request=httpx.Request("POST", "http://speech"), response=httpx.Response(422)
+        )
+        with patch.object(WhisperTranscriber, "transcribe", side_effect=silence):
+            response = self.client.post(
+                "/api/tutor/transcribe/",
+                {"audio": SimpleUploadedFile("a.m4a", b"0" * 64, content_type="audio/mp4"), "language": "fr"},
+            )
+        self.assertEqual((response.status_code, response.data["detail"]), (422, "No speech heard."))
