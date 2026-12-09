@@ -1,7 +1,9 @@
 import difflib
 import json
 import re
+import threading
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -187,7 +189,7 @@ class OllamaTutor:
         if uses_openrouter():
             return self._openrouter_chat(messages, timeout, json_format, options, model)
         model = model or default_chat_model()
-        self.used = ("ollama", model)
+        self._last.used = ("ollama", model)
         # think=False: thinking models (qwen3) would otherwise reason for seconds before a
         # one-line reply; models without thinking accept and ignore it.
         payload = {"model": model, "messages": messages, "stream": False, "think": False}
@@ -229,18 +231,37 @@ class OllamaTutor:
         content = data["choices"][0]["message"]["content"]
         if not content or not content.strip():
             raise ValueError("OpenRouter returned an empty response")
-        self.used = ("openrouter", data.get("model") or model)
+        self._last.used = ("openrouter", data.get("model") or model)
         if json_format:
             content = content.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
         return content
 
-    used: tuple[str, str] = ("ollama", "")  # provider and model that answered the last _chat
+    # Provider and model that answered this thread's last _chat (requests may run in parallel).
+    _last = threading.local()
+
+    @property
+    def used(self) -> tuple[str, str]:
+        return getattr(self._last, "used", ("ollama", ""))
+
+    def respond(self, conversation: Conversation, message: str) -> tuple[EndDecision, TutorReply | None]:
+        """The end-of-call check and Mira's reply, asked at the same time to save a round trip.
+        The reply is None when the learner is leaving: then she answers the goodbye instead."""
+        end_request = self._end_request(conversation, message)
+        reply_request = self._reply_request(conversation, "chat")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            decision = pool.submit(self._decide, end_request)
+            reply = pool.submit(self._reply_from, reply_request)
+            decision, reply = decision.result(), reply.result()
+        return decision, None if decision.end else reply
 
     def reply(self, conversation: Conversation, mode: str = "chat") -> TutorReply:
         """Mira's next line. mode: chat, or closing (answer the learner's goodbye)."""
+        return self._reply_from(self._reply_request(conversation, mode))
+
+    def _reply_request(self, conversation: Conversation, mode: str) -> dict:
+        """Everything the reply needs from the database, read in the request's own thread."""
         if mode not in ("chat", "closing"):
             raise ValueError(f"Unknown reply mode: {mode}")
-        started = perf_counter()
         language = get_language(conversation.language)
         turns = list(conversation.turns.order_by("-created_at", "-id")[:12])
         turns.reverse()
@@ -249,10 +270,19 @@ class OllamaTutor:
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if mode == "closing":
             messages.append({"role": "system", "content": closing_instruction(language.name)})
-        model = chat_model_for(conversation)
+        return {
+            "messages": messages,
+            "model": chat_model_for(conversation),
+            "mode": mode,
+            "language": language,
+            "last_message": turns[-1].content if turns else "",
+        }
 
+    def _reply_from(self, request: dict) -> TutorReply:
+        started = perf_counter()
+        model, mode, language = request["model"], request["mode"], request["language"]
         try:
-            content = self._chat(messages, timeout=60, model=model).strip()
+            content = self._chat(request["messages"], timeout=60, model=model).strip()
             if not content:
                 raise ValueError("Ollama returned an empty response")
             provider, model = self.used
@@ -264,7 +294,7 @@ class OllamaTutor:
                 success=True,
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-            last_message = turns[-1].content if turns else ""
+            last_message = request["last_message"]
             return TutorReply(
                 content=language.farewell if mode == "closing" else (
                     "The AI tutor is offline, but your message was saved. "
@@ -284,22 +314,34 @@ class OllamaTutor:
         Ollama decides with Mira's previous line as context; unclear messages continue.
         Offline, a short list of unambiguous goodbye phrases decides.
         """
-        started = perf_counter()
+        return self._decide(self._end_request(conversation, message))
+
+    def _end_request(self, conversation: Conversation, message: str) -> dict:
         language = get_language(conversation.language)
         previous = (
             conversation.turns.filter(role="assistant").order_by("-created_at", "-id")
             .values_list("content", flat=True).first() or ""
         )
+        return {
+            "messages": [
+                {"role": "system", "content": END_PROMPT},
+                {"role": "user", "content": f"Tutor said: {previous}\nLearner said in {language.name}: {message}"},
+            ],
+            "model": chat_model_for(conversation),
+            "language": language,
+            "message": message,
+        }
+
+    def _decide(self, request: dict) -> EndDecision:
+        started = perf_counter()
+        language, message = request["language"], request["message"]
         try:
             data = json.loads(self._chat(
-                [
-                    {"role": "system", "content": END_PROMPT},
-                    {"role": "user", "content": f"Tutor said: {previous}\nLearner said in {language.name}: {message}"},
-                ],
+                request["messages"],
                 timeout=30,
                 json_format=True,
                 options=STRICT,
-                model=chat_model_for(conversation),
+                model=request["model"],
             ))
             end = data["end"]
             if not isinstance(end, bool):
