@@ -40,6 +40,7 @@ services:
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENROUTER_REVIEW_MODEL: ${OPENROUTER_REVIEW_MODEL:-}
       OPENROUTER_CHAT_MODELS: ${OPENROUTER_CHAT_MODELS:-}
+      OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free}
       SPEECH_URL: http://speech:9000
     ports:
       - "8000:8000"
