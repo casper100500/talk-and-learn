@@ -8,9 +8,8 @@ export type MiraState = 'idle' | 'listening' | 'thinking' | 'speaking';
 const SCENE = { width: 852, height: 1418 };
 const MOUTH_BOX = { x: 385, y: 920, width: 115, height: 88 };
 const EYES_BOX = { x: 262, y: 764, width: 332, height: 130 };
-// Middle of the face (between eyes and mouth) and where it sits on the stage, 0 = top.
-const FACE_Y = 880;
-const FACE_AT = 0.47;
+// How far Mira is moved up, as a share of the stage height, so her face clears the subtitles.
+const LIFT = 0.13;
 
 const scene = require('../assets/tutor/mira_scene.jpg');
 const eyesClosed = require('../assets/tutor/eyes_closed.png');
@@ -71,15 +70,15 @@ export function MiraAvatar({ state, width, height }: { state: MiraState; width: 
   const mouth = useMouth(state);
   const blink = useBlink();
 
-  // Cover the stage with Mira's face at FACE_AT of its height (higher than the picture's own
-  // framing, leaving room for subtitles and the controls below); zoom in just enough that the
-  // picture still covers the whole stage.
-  const scale = Math.max(width / SCENE.width, height / SCENE.height, ((1 - FACE_AT) * height) / (SCENE.height - FACE_Y));
+  // Cover the stage at the picture's own size, then lift it: the strip left free at the bottom
+  // shows the bottom of the picture mirrored (her jacket goes on), behind subtitles and controls.
+  const scale = Math.max(width / SCENE.width, height / SCENE.height);
+  const lift = Math.round(height * LIFT);
   const frame = {
     width: SCENE.width * scale,
     height: SCENE.height * scale,
     left: (width - SCENE.width * scale) / 2,
-    top: Math.min(0, Math.max(height - SCENE.height * scale, FACE_AT * height - FACE_Y * scale)),
+    top: height - SCENE.height * scale - lift,
   };
   const place = (box: typeof MOUTH_BOX) => ({
     position: 'absolute' as const,
@@ -91,6 +90,11 @@ export function MiraAvatar({ state, width, height }: { state: MiraState; width: 
 
   return (
     <View accessibilityLabel={`Mira is ${state}`} style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+      <Image
+        source={scene}
+        fadeDuration={0}
+        style={{ position: 'absolute', left: frame.left, top: frame.top + frame.height, width: frame.width, height: frame.height, transform: [{ scaleY: -1 }] }}
+      />
       <View style={[{ position: 'absolute' }, frame]}>
         <Image source={scene} style={{ width: frame.width, height: frame.height }} fadeDuration={0} />
         {(Object.keys(mouthFrames) as (keyof typeof mouthFrames)[]).map((key) => (

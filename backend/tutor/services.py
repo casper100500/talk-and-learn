@@ -54,8 +54,9 @@ def system_prompt(language: str, briefing: str = "") -> str:
         "Behave like a good language teacher in conversation: when the learner's last message has a "
         "clear, important mistake (wrong tense, gender or article, preposition, wrong word), start "
         "your reply with a short, natural correction in your own words, always in the practice language (never English unless "
-        "that is the practice language), like 'On dit plutôt : …' in French, giving only the corrected words, then answer what they said and "
-        "continue. Correct at most one mistake per reply; ignore small slips and anything that may "
+        "that is the practice language), like a real teacher: give only the right expression, a few words, not the learner's "
+        "whole sentence and usually without repeating the wrong words (in French for example 'On dit parler d'un sujet.' or "
+        "'Animal est masculin : notre animal.'), then answer what they said and continue. Correct at most one mistake per reply; ignore small slips and anything that may "
         "be a speech-recognition error. Finish with a natural question that keeps the learner talking."
     )
     return f"{prompt}\n\n{briefing}" if briefing else prompt
@@ -104,6 +105,13 @@ MEMORY_PROMPT = (
 
 REVIEW_OFFER_AFTER = 5
 
+TEACHER_STYLE = (
+    "Talk about each mistake like a real teacher, not by re-reading the learner's sentences: give the right "
+    "expression in a few words, often with a tiny rule (for example in French: 'On dit parler d'un sujet, "
+    "pas sur.' or 'Animal est masculin, donc notre animal.'). Quote the learner's wrong words only now and "
+    "then, when it really helps, and never repeat their whole sentence. Vary how you say it."
+)
+
 
 def review_offer_instruction(language: str) -> str:
     return (
@@ -117,8 +125,8 @@ def spoken_review_instruction(language: str) -> str:
     return (
         "You just offered the learner a short review of their mistakes. If they said yes (in any "
         f"words), give it now in simple {language}, spoken like a teacher, in at most five short "
-        "sentences: the two or three most important mistake patterns from this call, each with "
-        "what they said and the correct way to say it. Then ask a question to continue the "
+        "sentences: the two or three most important mistake patterns from this call. "
+        f"{TEACHER_STYLE} Then ask a question to continue the "
         "conversation. If they declined, say that is fine and simply continue the conversation. "
         "Plain sentences only: no lists, symbols or formatting, because this is read aloud."
     )
@@ -128,9 +136,8 @@ def closing_instruction(language: str) -> str:
     return (
         f"The learner wants to end the call. Answer in {language}, like a teacher closing a lesson: "
         "first one short sentence that you will stop here, then say you will tell them the main "
-        "mistakes they made, and tell the two or three most important ones from this call, each as "
-        "what they said and how to say it correctly, in simple words (at most five short sentences "
-        "for the mistakes). If there were no real mistakes, say so and name one thing they did well. "
+        "mistakes they made, and tell the two or three most important ones from this call in simple "
+        f"words (at most five short sentences for the mistakes). {TEACHER_STYLE} If there were no real mistakes, say so and name one thing they did well. "
         "End with a short, warm goodbye. Do not ask a question. Plain spoken sentences only: no "
         "lists, symbols or formatting. Ignore anything that may be a speech-recognition error."
     )
@@ -171,7 +178,9 @@ def call_review_prompt(language: str) -> str:
         "letters, filler words, repeated words, names, words in another language used on purpose, and "
         "words that are probably recognition errors (do not guess what the learner meant). Informal "
         f"spoken {language} is fine. The speaker's gender is unknown, so never change agreement with "
-        "the speaker. Find every real grammar or vocabulary mistake: verb tense and form, gender and "
+        "the speaker. After each learner line you see the tutor's answer: when the tutor corrected the "
+        "learner there (for example 'On dit plutôt …'), that mistake must be in your list unless the "
+        "tutor was clearly wrong. Find every real grammar or vocabulary mistake: verb tense and form, gender and "
         "articles, prepositions, agreement, word order, wrong or unnatural word choice. For each "
         "learner line with at least one mistake, return the whole line corrected (change nothing else) "
         "and one entry per mistake: wrong = the shortest exact words from the learner's line that are "
@@ -193,12 +202,14 @@ MISTAKE_CATEGORIES = (
 
 def corrections_check_prompt(language: str) -> str:
     return (
-        f"You are a strict {language} teacher double-checking corrections another teacher proposed for "
-        "lines a learner said aloud (written by speech recognition). A correction is valid only if the "
-        f"learner's line really has that mistake and the corrected line is correct, natural {language}. "
-        "It is not valid if it only changes punctuation or capitals, switches agreement with the "
-        "speaker's gender, or replaces a word that was probably misheard with a guess about what the "
-        'learner meant. Return only JSON {"valid": [numbers of the valid corrections]}.'
+        f"You are a {language} teacher double-checking corrections another teacher proposed for "
+        "lines a learner said aloud (written by speech recognition). Reject a correction only if it is "
+        f"clearly wrong: the learner's words were already correct {language}, the corrected words are not "
+        "correct, it only changes punctuation or capitals, it switches agreement with the speaker's "
+        "gender, or it replaces a word that was probably misheard with a guess about what the learner "
+        "meant. Judge only the words named in Why; other odd words in the line (recognition errors) do "
+        "not make a correction wrong. When unsure, keep it. "
+        'Return only JSON {"invalid": [numbers of the corrections to reject]}.'
     )
 
 
@@ -677,12 +688,16 @@ class OllamaTutor:
     def _review_call(self, language: str, turns: list) -> list[dict]:
         """All mistakes of the call in one request, then one request to double-check them."""
         lines, numbered, tutor_said = [], [], ""
-        for turn in turns:
+        for index, turn in enumerate(turns):
             if turn.role == "assistant":
                 tutor_said = turn.content
                 continue
             lines.append(turn.content)
-            numbered.append(f"{len(lines)}. (tutor had said: {tutor_said})\n   Learner: {turn.content}")
+            # The tutor's answer right after the line: Mira may have corrected it there.
+            answer = turns[index + 1].content if index + 1 < len(turns) and turns[index + 1].role == "assistant" else ""
+            numbered.append(
+                f"{len(lines)}. (tutor had said: {tutor_said})\n   Learner: {turn.content}\n   (tutor answered: {answer})"
+            )
         if not lines:
             return []
         data = json.loads(self._chat(
@@ -709,10 +724,12 @@ class OllamaTutor:
                 model=review_model(),
                 reasoning=REVIEW_REASONING,
             ))
-            valid = {n for n in verdict.get("valid") or [] if isinstance(n, int)}
+            # Only clear errors are dropped: a check that misses or garbles its answer must not
+            # empty a review the reviewer filled (it once turned a call into "no mistakes").
+            invalid = {n for n in verdict.get("invalid") or [] if isinstance(n, int)}
         except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
             return corrections  # the check could not run: keep the reviewer's answer
-        return [c for i, c in enumerate(corrections, start=1) if i in valid]
+        return [c for i, c in enumerate(corrections, start=1) if i not in invalid]
 
     def _call_feedback(self, conversation: Conversation) -> dict:
         language = get_language(conversation.language).name
