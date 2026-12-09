@@ -40,7 +40,9 @@ class MemoryTests(APITestCase):
         self.assertNotIn("coffee", briefing)
 
     def test_no_briefing_for_a_new_learner(self):
-        self.assertEqual(build_briefing(self.user, "en"), "")
+        # Only how to speak at the learner's level: nothing to remember yet.
+        self.assertTrue(build_briefing(self.user, "en").startswith("The learner is intermediate"))
+        self.assertNotIn("remember", build_briefing(self.user, "en"))
 
     @patch("tutor.services.httpx.post")
     def test_mira_gets_the_briefing_but_not_her_own_current_call(self, post):

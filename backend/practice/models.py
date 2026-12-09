@@ -45,6 +45,7 @@ class PracticeAttempt(models.Model):
     class Source(models.TextChoices):
         CALL = "call", "Mistake from a call"
         LESSON = "lesson", "Lesson sentence"
+        QUIZ = "quiz", "AI quiz"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="practice_attempts", on_delete=models.CASCADE)
     mistake = models.ForeignKey(Mistake, null=True, blank=True, related_name="attempts", on_delete=models.SET_NULL)

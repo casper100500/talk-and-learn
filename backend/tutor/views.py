@@ -250,6 +250,53 @@ class TutorFinishView(APIView):
         return Response(review_payload(conversation))
 
 
+# OpenRouter's published free-model limits: 50 requests a day on a free-tier key (less than
+# 10 credits bought), 1000 a day once 10 credits were bought; 20 a minute in both cases.
+FREE_TIER_DAILY = 50
+PAID_TIER_DAILY = 1000
+
+
+def openrouter_free_tier() -> bool | None:
+    """Whether the key is on the free tier, asked once an hour; None when unknown."""
+    from django.core.cache import cache
+
+    cached = cache.get("openrouter_free_tier", "unknown")
+    if cached != "unknown":
+        return cached
+    try:
+        response = httpx.get(
+            f"{settings.OPENROUTER_URL}/key",
+            headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
+            timeout=10,
+        )
+        response.raise_for_status()
+        value = bool(response.json()["data"]["is_free_tier"])
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        value = None
+    cache.set("openrouter_free_tier", value, 3600)
+    return value
+
+
+class AiUsageView(APIView):
+    """Today's online AI requests (all learners of this PC share the key) and the daily limit."""
+
+    def get(self, request):
+        from .models import AiUsage
+        from .ollama_models import uses_openrouter
+
+        if not uses_openrouter():
+            return Response({"provider": "ollama", "requests": None, "rate_limited": 0, "daily_limit": None})
+        usage = AiUsage.objects.filter(day=timezone.localdate(), provider="openrouter").first()
+        free = openrouter_free_tier()
+        return Response({
+            "provider": "openrouter",
+            "requests": usage.requests if usage else 0,
+            "rate_limited": usage.rate_limited if usage else 0,
+            "free_tier": free,
+            "daily_limit": None if free is None else FREE_TIER_DAILY if free else PAID_TIER_DAILY,
+        })
+
+
 RECENT_CALLS = 30
 
 

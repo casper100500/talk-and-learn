@@ -77,10 +77,10 @@ function MemoryCard({ token, language }: { token: string; language: PracticeLang
           </Pressable>
         )}
       </View>
-      {memory.notes.length === 0 && memory.weak_points.length === 0 && (
+      {!memory.notes.some((note) => note.language === language.code) && memory.weak_points.length === 0 && (
         <Text style={styles.cardText}>Nothing yet. After your next call Mira will remember its topics.</Text>
       )}
-      {memory.notes.map((note) => (
+      {memory.notes.filter((note) => note.language === language.code).map((note) => (
         <View key={note.conversation_id} style={styles.memoryRow}>
           {LANGUAGES.some((item) => item.code === note.language) && (
             <View style={styles.flagFrame}><Flag code={flagCode(note.language)} width={22} /></View>
@@ -141,7 +141,10 @@ export function ProgressScreen({ token, language, onExit }: { token: string; lan
       {progress && (
         <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
           <Text style={styles.eyebrow}>YOUR PROGRESS</Text>
-          <Text style={styles.title}>Results</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Flag code={language.code} width={32} />
+            <Text style={styles.title}>Results · {language.nativeName}</Text>
+          </View>
           <View style={styles.scoreStats}>
             <StatTile value={progress.calls.completed} label="Calls" />
             <StatTile value={progress.sentences.answered} label="Answers" />
@@ -200,24 +203,6 @@ export function ProgressScreen({ token, language, onExit }: { token: string; lan
             </View>
           ))}
 
-          <Text style={styles.sectionTitle}>By language</Text>
-          {progress.languages.map((language) => (
-            <View key={language.code} style={styles.historyRow}>
-              <View style={styles.flagFrame}><Flag code={flagCode(language.code)} width={36} /></View>
-              <View style={styles.flex}>
-                <Text style={styles.cardTitle}>{language.name}</Text>
-                <Text style={styles.cardText}>
-                  {language.calls} call{language.calls === 1 ? '' : 's'}{language.average_score !== null ? ` · average ${language.average_score}` : ''}
-                </Text>
-                <Text style={styles.cardText}>
-                  {language.sentences} answer{language.sentences === 1 ? '' : 's'}{language.accuracy !== null ? ` · ${language.accuracy}% correct` : ''}
-                </Text>
-                <Text style={styles.cardText}>
-                  {language.mistakes} mistake{language.mistakes === 1 ? '' : 's'} saved · {language.mastered} mastered
-                </Text>
-              </View>
-            </View>
-          ))}
         </ScrollView>
       )}
     </View>

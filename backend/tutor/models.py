@@ -62,3 +62,19 @@ class ModelRun(models.Model):
     class Meta:
         ordering = ("-created_at",)
 
+
+
+class AiUsage(models.Model):
+    """Requests sent to an online AI provider per day, shared by every learner of this PC."""
+
+    day = models.DateField()
+    provider = models.CharField(max_length=20)
+    requests = models.PositiveIntegerField(default=0)
+    # Answers "too many requests" (HTTP 429): the provider's free limits were reached.
+    rate_limited = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("day", "provider"), name="unique_ai_usage_per_day")]
+
+    def __str__(self) -> str:
+        return f"{self.day} {self.provider}: {self.requests}"

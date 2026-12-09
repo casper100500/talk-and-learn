@@ -1,4 +1,13 @@
-export type User = { id: number; email: string; name: string; first_name: string; needs_name: boolean };
+export type Level = 'beginner' | 'intermediate' | 'advanced';
+export type User = {
+  id: number;
+  email: string;
+  name: string;
+  first_name: string;
+  needs_name: boolean;
+  levels: Record<string, Level>;
+  native_language: string;
+};
 export type Exercise = { id: number; prompt: string; order: number };
 export type Lesson = {
   id: number;
@@ -58,7 +67,7 @@ export type VoiceReply = {
   feedback: ConversationFeedback | null;
   score: ConversationScore | null;
 };
-export type Screen = 'home' | 'calls' | 'call' | 'practice' | 'progress' | 'language';
+export type Screen = 'home' | 'calls' | 'call' | 'practice' | 'progress' | 'language' | 'settings';
 
 /** A finished call in the video call menu. */
 export type RecentCall = {
@@ -148,3 +157,19 @@ export type PracticeExercise = {
 };
 
 export type PracticeSession = { language: string; mistakes_saved: number; exercises: PracticeExercise[] };
+
+/** AI-written practice (POST /practice/quiz/). */
+export type ChoiceItem = { sentence: string; options: string[]; answer: string; rule: string; mistake_id: number | null };
+export type BuildItem = { source: string; tiles: string[]; answer: string; accepted: string[]; rule: string; mistake_id: number | null };
+export type Quiz =
+  | { kind: 'choice'; level: Level; items: ChoiceItem[] }
+  | { kind: 'build'; level: Level; items: BuildItem[] };
+
+/** Today's online AI requests, shared by every learner of the PC. */
+export type AiUsage = {
+  provider: 'openrouter' | 'ollama';
+  requests: number | null;
+  rate_limited: number;
+  free_tier?: boolean | null;
+  daily_limit: number | null;
+};

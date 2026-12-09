@@ -9,22 +9,25 @@ import { Flag } from './Flag';
 import { ChartIcon, FlameIcon, PencilIcon, VideoIcon } from './Icons';
 import { PracticeLanguage } from './languages';
 import { styles } from './theme';
-import { Progress } from './types';
+import { Progress, AiUsage } from './types';
 
 type Activity = 'calls' | 'practice' | 'progress';
 
 /** Activity menu: pick a video call, sentence correction, or the results dashboard. */
-export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
+export function HomeScreen({ token, language, onOpen, onChangeLanguage, onSettings }: {
   token: string;
   language: PracticeLanguage;
   onOpen: (activity: Activity) => void;
   onChangeLanguage: () => void;
+  onSettings: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [progress, setProgress] = useState<Progress>();
+  const [usage, setUsage] = useState<AiUsage>();
 
   useEffect(() => {
     api<Progress>(`/progress/?language=${language.code}`, {}, token).then(setProgress).catch(() => undefined);
+    api<AiUsage>('/tutor/usage/', {}, token).then(setUsage).catch(() => undefined);
   }, [token, language.code]);
 
   const stats = progress?.languages.find((item) => item.code === language.code);
@@ -42,9 +45,21 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
           <Text style={styles.languageChipText}>{language.nativeName}</Text>
           <Text style={styles.languageChipText}>▾</Text>
         </Pressable>
-        <View accessibilityLabel={`${progress?.streak_days ?? 0} day streak`} style={styles.streakPill}>
-          <FlameIcon />
-          <Text style={styles.languageChipText}>{progress?.streak_days ?? 0}</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {usage?.requests !== null && usage?.requests !== undefined ? (
+            <Pressable accessibilityLabel={`${t.usageTitle}: ${usage.requests}`} onPress={onSettings} style={styles.streakPill}>
+              <Text style={[styles.languageChipText, usage.rate_limited ? { color: '#FDBA74' } : null]}>
+                ⚡ {usage.requests}{usage.daily_limit ? `/${usage.daily_limit}` : ''}
+              </Text>
+            </Pressable>
+          ) : null}
+          <View accessibilityLabel={`${progress?.streak_days ?? 0} day streak`} style={styles.streakPill}>
+            <FlameIcon />
+            <Text style={styles.languageChipText}>{progress?.streak_days ?? 0}</Text>
+          </View>
+          <Pressable accessibilityLabel={t.settings} onPress={onSettings} style={styles.streakPill}>
+            <Text style={styles.languageChipText}>⚙</Text>
+          </Pressable>
         </View>
       </View>
 
