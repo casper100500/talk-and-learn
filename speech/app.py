@@ -101,13 +101,15 @@ PIPER_VOICES = {
     "fr": os.getenv("PIPER_VOICE_FR", "fr_FR-siwis-medium"),
 }
 PIPER_DIR = Path(os.getenv("PIPER_VOICE_DIR", "/models/piper"))
-# Slightly slower than normal speech, which is easier for learners to follow.
-PIPER_LENGTH_SCALE = float(os.getenv("PIPER_LENGTH_SCALE", "1.1"))
+# Default pace (1.0 = the voice's natural speed; higher = slower). The app sends its own
+# per-learner speed with each request.
+PIPER_LENGTH_SCALE = float(os.getenv("PIPER_LENGTH_SCALE", "1.0"))
 
 
 class SynthesisRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=1000)
+    text: str = Field(min_length=1, max_length=3000)
     language: str = "en"
+    length_scale: float | None = Field(default=None, ge=0.6, le=1.6)
 
 
 @lru_cache(maxsize=len(PIPER_VOICES))
@@ -126,6 +128,6 @@ def synthesize(request: SynthesisRequest):
     voice = get_voice(PIPER_VOICES[request.language])
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as wav_file:
-        voice.synthesize_wav(request.text, wav_file, syn_config=SynthesisConfig(length_scale=PIPER_LENGTH_SCALE))
+        voice.synthesize_wav(request.text, wav_file, syn_config=SynthesisConfig(length_scale=request.length_scale or PIPER_LENGTH_SCALE))
     return Response(content=buffer.getvalue(), media_type="audio/wav")
 

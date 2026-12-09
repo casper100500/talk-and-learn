@@ -393,7 +393,7 @@ class TutorSpeechView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         try:
-            audio = self.synthesizer.synthesize(data["text"], data["language"])
+            audio = self.synthesizer.synthesize(data["text"], data["language"], data["speed"])
         except httpx.HTTPError as exc:
             return Response(
                 {"detail": f"Speech synthesis failed: {exc}"},

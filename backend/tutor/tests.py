@@ -276,7 +276,7 @@ class TutorLanguageAndSpeechTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "audio/wav")
         self.assertEqual(response.content, b"RIFFfake-wav")
-        synthesize.assert_called_once_with("Bonjour !", "fr")
+        synthesize.assert_called_once_with("Bonjour !", "fr", "normal")
 
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("speech offline"))
     def test_speech_reports_unavailable_service(self, _post):

@@ -23,6 +23,7 @@ class TutorMessageSerializer(serializers.Serializer):
 class TutorSpeechSerializer(serializers.Serializer):
     text = serializers.CharField(max_length=3000, trim_whitespace=True)
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
+    speed = serializers.ChoiceField(choices=("slower", "normal", "faster"), default="normal")
 
 
 class TutorTranscribeSerializer(serializers.Serializer):

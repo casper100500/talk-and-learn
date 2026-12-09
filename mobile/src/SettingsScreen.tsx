@@ -2,6 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { setTextSize, Text, TEXT_SIZES, TextInput, useTextSize } from './AppText';
+import { getVoiceSpeed, setVoiceSpeed, VOICE_SPEEDS, VoiceSpeed } from './voiceSpeed';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from './api';
@@ -29,6 +30,7 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
   const [model, setModel] = useState('');
   const [details, setDetails] = useState(false);
   const textSize = useTextSize();
+  const [speed, setSpeed] = useState<VoiceSpeed>(getVoiceSpeed());
 
   useEffect(() => {
     api<User>('/auth/me/', {}, token).then((me) => { setUser(me); setName(me.needs_name ? '' : me.first_name); }).catch((reason) => setError(String(reason?.message ?? reason)));
@@ -62,6 +64,22 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
         <Text style={styles.title}>{t.settings}</Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!user && !error ? <ActivityIndicator /> : null}
+        <View style={s.block}>
+          <Text style={s.label}>{t.voiceSpeed}</Text>
+          {VOICE_SPEEDS.map((value) => (
+            <Pressable
+              key={value}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: speed === value }}
+              onPress={() => { setSpeed(value); setVoiceSpeed(value); }}
+              style={[s.choice, speed === value && s.choiceOn]}
+            >
+              <View style={[s.radio, speed === value && s.radioOn]} />
+              <Text style={[s.choiceText, styles.flex, speed === value && s.choiceTextOn]}>{t.voiceSpeeds[value]}</Text>
+            </Pressable>
+          ))}
+        </View>
+
         <View style={s.block}>
           <Text style={s.label}>{t.textSize}</Text>
           {TEXT_SIZES.map((size) => (
