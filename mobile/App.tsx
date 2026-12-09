@@ -1,7 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, View } from 'react-native';
+import { loadTextSize, Text } from './src/AppText';
+
+loadTextSize();
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { api } from './src/api';
