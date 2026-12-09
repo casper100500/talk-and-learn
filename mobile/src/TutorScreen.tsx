@@ -1,4 +1,4 @@
-import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { StatusBar } from 'expo-status-bar';
@@ -28,6 +28,9 @@ const CAPTION_BOTTOM = 134;
 const CUE_BOTTOM = 130;
 // Longest the call rings while Mira's greeting is written; then she uses the fixed one.
 const OPENING_TIMEOUT_MS = 10000;
+// One full ring (1 s tone + 4 s pause) before Mira picks up, even when her greeting is quick.
+const MIN_RING_MS = 2500;
+const RINGBACK = require('../assets/sounds/ringback.wav');
 
 /** Video call with Mira in the language chosen on the home screen. */
 export function TutorScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
@@ -39,6 +42,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Mira "picks up" once her greeting is ready.
   const [ringing, setRinging] = useState(true);
+  const ringTone = useAudioPlayer(RINGBACK);
   const [conversationId, setConversationId] = useState<number>();
   const [turnCount, setTurnCount] = useState(0);
   const [processing, setProcessing] = useState(false);
@@ -93,21 +97,36 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     // While the call "rings", the PC asks the model for a greeting with topic ideas. If that
     // fails or takes too long, Mira opens with the fixed greeting and the call starts on the
     // first message as before.
+    // Like a real call: it rings at least once, and Mira picks up when her greeting is ready.
+    ringTone.loop = true;
+    ringTone.play();
+    const startedRinging = Date.now();
     let answered = false;
+    let left = false;
+    let pickUpTimer: ReturnType<typeof setTimeout> | undefined;
     const pickUp = (opening: string, id?: number) => {
-      if (answered) return;
+      if (answered || left) return;
       answered = true;
-      if (id) setConversationId(id);
-      setMessages([{ role: 'assistant', content: opening }]);
-      setRinging(false);
-      voice.say(opening);
+      pickUpTimer = setTimeout(() => {
+        if (left) return;
+        ringTone.pause();
+        if (id) setConversationId(id);
+        setMessages([{ role: 'assistant', content: opening }]);
+        setRinging(false);
+        voice.say(opening);
+      }, Math.max(0, MIN_RING_MS - (Date.now() - startedRinging)));
     };
     const giveUp = setTimeout(() => pickUp(openingMessage), OPENING_TIMEOUT_MS);
     api<CallStart>('/tutor/calls/start/', { method: 'POST', body: JSON.stringify({ language: language.code }) }, token)
       .then((call) => pickUp(call.opening, call.conversation_id))
       .catch(() => pickUp(openingMessage))
       .finally(() => clearTimeout(giveUp));
-    return () => clearTimeout(giveUp);
+    return () => {
+      left = true;
+      clearTimeout(giveUp);
+      clearTimeout(pickUpTimer);
+      ringTone.pause();
+    };
     // Open the call once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -236,6 +255,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   }
 
   if (review) return <ReviewScreen review={review} onExit={onExit} />;
+  if (ringing) return <CallingScreen language={language} onCancel={leaveCall} />;
 
   const isRecording = recorderState.isRecording;
   const seconds = Math.max(1, Math.round(recorderState.durationMillis / 1000));
@@ -381,6 +401,41 @@ function StepLights({ step, timing, voicePreparing, voiceMs }: {
           </Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Before Mira picks up: her picture, "Calling…", a pulsing ring and a button to cancel. */
+function CallingScreen({ language, onCancel }: { language: PracticeLanguage; onCancel: () => void }) {
+  const insets = useSafeAreaInsets();
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1600, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  const ring = {
+    opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
+    transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }],
+  };
+  return (
+    <View style={[styles.callPage, { alignItems: 'center', paddingTop: insets.top + 90, paddingBottom: insets.bottom + 40 }]}>
+      <StatusBar style="light" />
+      <View style={{ width: 170, height: 170, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View style={[{ position: 'absolute', width: 170, height: 170, borderRadius: 85, borderWidth: 3, borderColor: '#C9B8F2' }, ring]} />
+        <View style={{ width: 150, height: 150, borderRadius: 75, overflow: 'hidden', backgroundColor: '#3A2F7A' }}>
+          <MiraAvatar state="idle" width={150} height={150} />
+        </View>
+      </View>
+      <Text style={{ color: '#FFF', fontSize: 32, fontWeight: '900', marginTop: 28 }}>Mira</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+        <Flag code={language.code} width={22} />
+        <Text style={{ color: '#C9B8F2', fontSize: 17, fontWeight: '700' }}>Calling…</Text>
+      </View>
+      <View style={{ flex: 1 }} />
+      <Pressable accessibilityLabel="Cancel the call" onPress={onCancel} style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed]}>
+        <HangUpIcon />
+      </Pressable>
     </View>
   );
 }
