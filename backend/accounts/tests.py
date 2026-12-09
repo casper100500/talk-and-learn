@@ -25,13 +25,9 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(me.data["email"], "learner@example.com")
 
     @override_settings(DEBUG=True)
-    def test_development_session_is_reusable(self):
-        first = self.client.post("/api/auth/development-session/")
-        second = self.client.post("/api/auth/development-session/")
-
-        self.assertEqual(first.status_code, 200)
-        self.assertEqual(first.data["token"], second.data["token"])
-        self.assertEqual(first.data["user"]["name"], "Learner")
+    def test_there_is_no_sign_in_without_a_key(self):
+        # The old development shortcut handed out one account's key to anyone on the network.
+        self.assertEqual(self.client.post("/api/auth/development-session/").status_code, 404)
 
 
 
@@ -49,10 +45,12 @@ class DeviceSessionTests(APITestCase):
     def test_a_name_is_required(self):
         self.assertEqual(self.client.post("/api/auth/device/", {"name": " "}, format="json").status_code, 400)
 
-    @override_settings(DEBUG=True)
-    def test_the_development_learner_is_asked_for_a_name_once(self):
-        token = self.client.post("/api/auth/development-session/").data["token"]
-        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+    def test_the_first_learner_is_asked_for_a_name_once(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.authtoken.models import Token
+
+        user = get_user_model().objects.create_user("local-learner@talk-and-learn.test", None, first_name="Learner")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")
         self.assertTrue(self.client.get("/api/auth/me/").data["needs_name"])
         response = self.client.patch("/api/auth/me/", {"first_name": "Mykola"}, format="json")
         self.assertFalse(response.data["needs_name"])
