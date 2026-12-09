@@ -82,3 +82,15 @@ export function StopIcon({ size = 30 }: { size?: number }) {
     </Svg>
   );
 }
+
+/** Microphone crossed out: Mira is answering, the learner cannot speak yet. */
+export function MicOffIcon({ size = 30, color = '#FFF' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill={color} opacity={0.75} />
+      <Path d="M5 11 A7 7 0 0 0 19 11 M12 18 V22 M8 22 H16" stroke={color} strokeWidth="2.2" strokeLinecap="round" fill="none" opacity={0.75} />
+      <Path d="M3.5 3.5 L20.5 20.5" stroke="#1B1A33" strokeWidth="5" strokeLinecap="round" />
+      <Path d="M3.5 3.5 L20.5 20.5" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
+    </Svg>
+  );
+}
