@@ -25,13 +25,15 @@ class WholeCallReviewTests(TestCase):
         if "reviewing what a learner said" in system:
             return json.dumps({"corrections": [
                 {"line": 1, "better": "Je le faisais quand j'étais petit.", "mistakes": [
-                    {"wrong": "je le fais", "right": "je le faisais", "why": "Past habit."},
-                    {"wrong": "j'ai été", "right": "j'étais", "why": "Past state."},
+                    {"wrong": "je le fais", "right": "je le faisais", "why": "Past habit.", "category": "Verb tense"},
+                    {"wrong": "j'ai été", "right": "j'étais", "why": "Past state.", "category": "Tenses?"},
                 ]},
                 {"line": 2, "better": "Je voudrais parler de Mario.", "mistakes": [
-                    {"wrong": "sur", "right": "de", "why": "parler de."},
+                    {"wrong": "sur", "right": "de", "why": "parler de.", "category": "Prepositions"},
                 ]},
             ]})
+        if "what they did well" in system:
+            return json.dumps({"summary": "Nice chat about games.", "strengths": ["Used « je voudrais »", "Full answers", "extra"]})
         return "Well done."
 
     def test_all_mistakes_of_a_line_are_kept_and_unconfirmed_ones_dropped(self):
@@ -41,6 +43,10 @@ class WholeCallReviewTests(TestCase):
         self.assertEqual([c["better"] for c in feedback["corrections"]], ["Je le faisais quand j'étais petit."])
         self.assertIn("je le fais → je le faisais", feedback["corrections"][0]["explanation"])
         self.assertIn("j'ai été → j'étais", feedback["corrections"][0]["explanation"])
+        # Categories group the review screen; an unknown one becomes "Other".
+        self.assertEqual([m["category"] for m in feedback["corrections"][0]["mistakes"]], ["Verb tense", "Other"])
+        self.assertEqual(feedback["strengths"], ["Used « je voudrais »", "Full answers"])
+        self.assertEqual(feedback["summary"], "Nice chat about games.")
         review_call = next(c for c in chat.call_args_list if "reviewing" in c.args[0][0]["content"])
         self.assertEqual(review_call.kwargs["reasoning"], "medium")
         self.assertIn("tutor had said: Tu jouais à quoi ?", review_call.args[0][1]["content"])
@@ -67,4 +73,5 @@ class WholeCallReviewTests(TestCase):
             "original": "Je vais au maison.",
             "better": "Je vais à la maison.",
             "explanation": "au → à la: maison is feminine.",
+            "mistakes": [{"wrong": "au", "right": "à la", "why": "maison is feminine.", "category": "Other"}],
         }])

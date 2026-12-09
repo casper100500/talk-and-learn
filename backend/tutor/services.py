@@ -123,11 +123,21 @@ def call_review_prompt(language: str) -> str:
         "the speaker. Find every real grammar or vocabulary mistake: verb tense and form, gender and "
         "articles, prepositions, agreement, word order, wrong or unnatural word choice. For each "
         "learner line with at least one mistake, return the whole line corrected (change nothing else) "
-        "and one entry per mistake. Return only JSON: "
+        "and one entry per mistake: wrong = the shortest exact words from the learner's line that are "
+        "wrong, right = what replaces them (empty for a word to remove; for a missing word, wrong = the "
+        "word before the gap and right = that word plus the missing one), why = one short rule in "
+        f"English, category = one of {', '.join(MISTAKE_CATEGORIES)}. Return only JSON: "
         '{"corrections": [{"line": <number>, "better": "<corrected line>", "mistakes": '
-        '[{"wrong": "<words>", "right": "<words>", "why": "<one short English sentence>"}]}]}. '
+        '[{"wrong": "<words>", "right": "<words>", "why": "<rule>", "category": "<category>"}]}]}. '
         'Return {"corrections": []} if there are no mistakes.'
     )
+
+
+# Fixed names so the review screen can group mistakes and count each kind across calls.
+MISTAKE_CATEGORIES = (
+    "Verb tense", "Verb form", "Gender & articles", "Prepositions", "Agreement",
+    "Pronouns", "Word order", "Word choice", "Other",
+)
 
 
 def corrections_check_prompt(language: str) -> str:
@@ -156,15 +166,25 @@ def call_corrections(lines: list[str], data: dict) -> list[dict]:
             continue
         original = lines[number - 1].strip()
         better = str(entry.get("better") or "").strip()
-        mistakes = [m for m in entry.get("mistakes") or [] if isinstance(m, dict) and m.get("wrong") and m.get("right")]
         if not better or normalize_text(better) == normalize_text(original):
             continue
         if IMPOSSIBLE_FRENCH.search(normalize_text(better)) and not IMPOSSIBLE_FRENCH.search(normalize_text(original)):
             continue
+        mistakes = []
+        for m in entry.get("mistakes") or []:
+            if not isinstance(m, dict) or not str(m.get("wrong") or "").strip():
+                continue
+            category = str(m.get("category") or "").strip()
+            mistakes.append({
+                "wrong": str(m["wrong"]).strip(),
+                "right": str(m.get("right") or "").strip(),
+                "why": str(m.get("why") or "").strip(),
+                "category": category if category in MISTAKE_CATEGORIES else "Other",
+            })
         explanation = " ".join(
-            f"{m['wrong']} → {m['right']}: {str(m.get('why') or '').strip()}".strip().rstrip(":") for m in mistakes
+            f"{m['wrong']} → {m['right']}: {m['why']}".strip().rstrip(":") for m in mistakes
         ) or str(entry.get("explanation") or "").strip()
-        items.append({"original": original, "better": better, "explanation": explanation})
+        items.append({"original": original, "better": better, "explanation": explanation, "mistakes": mistakes})
     return items[:MAX_CALL_CORRECTIONS]
 
 
@@ -172,6 +192,17 @@ def summary_prompt(language: str) -> str:
     return (
         f"In one short, encouraging English sentence, sum up how this {language} learner did in "
         "the conversation below. Mention the topic. Plain text only."
+    )
+
+
+def strengths_prompt(language: str) -> str:
+    return (
+        f"You are a {language} teacher. Read what a learner said aloud in a practice call (speech "
+        "recognition, so ignore punctuation and misheard words). Return only JSON "
+        '{"summary": "<one short encouraging English sentence about the call and its topic>", '
+        '"strengths": ["<what they did well>", "<another>"]}: exactly two strengths, each a short '
+        f"English phrase naming something concrete they used correctly (a tense, a {language} "
+        "expression, a full answer), quoting their words where it helps. No praise without evidence."
     )
 
 
@@ -619,32 +650,38 @@ class OllamaTutor:
                     continue
             return None
 
-        def summarise():
+        def summarise() -> dict:
+            """A one-line summary and two strengths, asked alongside the review."""
             try:
-                return self._chat(
+                data = json.loads(self._chat(
                     [
-                        {"role": "system", "content": summary_prompt(language)},
+                        {"role": "system", "content": strengths_prompt(language)},
                         {"role": "user", "content": "\n".join(f"Learner: {line}" for line in learner_lines)},
                     ],
                     timeout=REVIEW_TIMEOUT,
+                    json_format=True,
                     options={"temperature": 0.3},
                     model=review_model(),
-                ).strip()
-            except (httpx.HTTPError, KeyError, TypeError, ValueError):
-                return ""
+                ))
+                strengths = [str(s).strip() for s in data.get("strengths") or [] if str(s).strip()][:2]
+                return {"summary": str(data.get("summary") or "").strip(), "strengths": strengths}
+            except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
+                return {"summary": "", "strengths": []}
 
         with ThreadPoolExecutor(max_workers=2) as pool:  # the summary does not wait for the review
-            corrections, summary = pool.submit(review), pool.submit(summarise)
-            corrections, summary = corrections.result(), summary.result()
+            corrections, overview = pool.submit(review), pool.submit(summarise)
+            corrections, overview = corrections.result(), overview.result()
         if corrections is None:
             # Never present a failed review as "no mistakes".
             return {
                 "summary": "The AI review could not run this time (the free models were busy). Your call was saved.",
                 "corrections": [],
+                "strengths": overview["strengths"],
                 "reviewed": False,
             }
         return {
-            "summary": summary or "Good work completing the conversation.",
+            "summary": overview["summary"] or "Good work completing the conversation.",
+            "strengths": overview["strengths"],
             "corrections": corrections,
             "reviewed": True,
         }
