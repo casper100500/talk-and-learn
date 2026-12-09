@@ -117,19 +117,20 @@ OLLAMA_REVIEW_MODEL = os.getenv("OLLAMA_REVIEW_MODEL") or OLLAMA_MODEL
 CHAT_MODEL_MAX_GB = float(os.getenv("CHAT_MODEL_MAX_GB", "5.5"))
 SPEECH_URL = os.getenv("SPEECH_URL", "http://localhost:9000").rstrip("/")
 
-# Where Mira's text comes from: "ollama" (local, default) or "openrouter" (hosted models).
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").strip().lower()
+# Where Mira's text comes from: "openrouter" (hosted models, default) or "ollama" (local).
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").strip().lower()
 OPENROUTER_URL = os.getenv("OPENROUTER_URL", "https://openrouter.ai/api/v1").rstrip("/")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 # OpenRouter model ids look like "vendor/model"; ":free" ones cost nothing but are rate-limited.
 # See https://openrouter.ai/models?max_price=0
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL") or "google/gemma-4-26b-a4b-it:free"
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL") or "meta/muse-ember-1.1:free"
 OPENROUTER_REVIEW_MODEL = os.getenv("OPENROUTER_REVIEW_MODEL") or "google/gemma-4-31b-it:free"
 # Tried in order when the requested model is busy or rate-limited (common for free models).
 OPENROUTER_FALLBACK_MODELS = [
     m.strip()
-    for m in os.getenv(
-        "OPENROUTER_FALLBACK_MODELS", "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free"
+    for m in (
+        os.getenv("OPENROUTER_FALLBACK_MODELS")
+        or "meta/muse-ember-1.1:free,google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free"
     ).split(",")
     if m.strip()
 ]
