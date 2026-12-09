@@ -10,6 +10,26 @@ import httpx
 from django.conf import settings
 
 CACHE_SECONDS = 30
+
+
+def uses_openrouter() -> bool:
+    return settings.LLM_PROVIDER == "openrouter"
+
+
+def default_chat_model() -> str:
+    return settings.OPENROUTER_MODEL if uses_openrouter() else settings.OLLAMA_MODEL
+
+
+def review_model() -> str:
+    return settings.OPENROUTER_REVIEW_MODEL if uses_openrouter() else settings.OLLAMA_REVIEW_MODEL
+
+
+def _openrouter_models() -> list[dict]:
+    names = [settings.OPENROUTER_MODEL] + [m for m in settings.OPENROUTER_CHAT_MODELS if m != settings.OPENROUTER_MODEL]
+    return [
+        {"name": name, "size_gb": None, "parameters": "", "family": name.split("/")[0], "default": i == 0}
+        for i, name in enumerate(names)
+    ]
 _cache: dict = {"at": 0.0, "models": None}
 
 
@@ -36,7 +56,10 @@ def suits_live_chat(name: str) -> bool:
 
 
 def chat_models() -> list[dict]:
-    """Installed chat-capable models that fit, smallest first; the default is always included."""
+    """Installed chat-capable models that fit, smallest first; the default is always included.
+    With OpenRouter: the configured model ids instead."""
+    if uses_openrouter():
+        return _openrouter_models()
     if _cache["models"] is not None and monotonic() - _cache["at"] < CACHE_SECONDS:
         return _cache["models"]
     limit = settings.CHAT_MODEL_MAX_GB * 1024**3

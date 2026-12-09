@@ -34,6 +34,12 @@ services:
       OLLAMA_MODEL: qwen3-vl:4b-instruct-q4_K_M
       # Larger model for the end-of-call review (run `ollama pull qwen2.5:7b` once).
       OLLAMA_REVIEW_MODEL: ${OLLAMA_REVIEW_MODEL:-qwen2.5:7b}
+      # Optional hosted models: set these in the git-ignored ./.env (see .env.example).
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      OPENROUTER_REVIEW_MODEL: ${OPENROUTER_REVIEW_MODEL:-}
+      OPENROUTER_CHAT_MODELS: ${OPENROUTER_CHAT_MODELS:-}
       SPEECH_URL: http://speech:9000
     ports:
       - "8000:8000"

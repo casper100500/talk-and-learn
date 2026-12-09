@@ -14,7 +14,7 @@ from .models import Conversation, ConversationTurn, ModelRun
 from .serializers import TutorMessageSerializer, TutorSpeechSerializer, TutorVoiceSerializer
 from .languages import get_language
 from .memory import recent_notes, weak_points
-from .ollama_models import chat_models
+from .ollama_models import chat_models, default_chat_model, review_model
 from .scoring import score_conversation
 from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber, chat_model_for
 
@@ -194,12 +194,13 @@ class TutorConversationView(APIView):
 
 
 class TutorModelsView(APIView):
-    """Installed local models small enough to be Mira's chat model; one is the default."""
+    """Models Mira may chat with (local Ollama ones that fit, or configured OpenRouter ids)."""
 
     def get(self, request):
         return Response({
-            "default": settings.OLLAMA_MODEL,
-            "review_model": settings.OLLAMA_REVIEW_MODEL,
+            "provider": settings.LLM_PROVIDER,
+            "default": default_chat_model(),
+            "review_model": review_model(),
             "models": chat_models(),
         })
 
