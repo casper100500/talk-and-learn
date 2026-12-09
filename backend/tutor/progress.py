@@ -33,9 +33,10 @@ def streak_days(active_dates: set, today) -> int:
     return streak
 
 
-def build_progress(user) -> dict:
-    """Results in the languages currently offered; data of a removed language stays stored but hidden."""
-    offered = list(LANGUAGES)
+def build_progress(user, language: str | None = None) -> dict:
+    """Results in the languages currently offered; data of a removed language stays stored but hidden.
+    With a language, everything (calls, practice, streak) counts that language only."""
+    offered = [language] if language in LANGUAGES else list(LANGUAGES)
     calls = list(
         Conversation.objects.filter(user=user, completed_at__isnull=False, language__in=offered)
         .order_by("-completed_at")
@@ -80,7 +81,9 @@ def build_progress(user) -> dict:
     active_dates |= {timezone.localdate(attempt["created_at"]) for attempt in attempts}
 
     languages = []
-    for code, language in LANGUAGES.items():
+    for code, info in LANGUAGES.items():
+        if code not in offered:
+            continue
         language_scores = [
             call["score"]["overall"]
             for call in calls
@@ -92,7 +95,7 @@ def build_progress(user) -> dict:
         languages.append(
             {
                 "code": code,
-                "name": language.name,
+                "name": info.name,
                 "calls": sum(1 for call in calls if call["language"] == code),
                 "average_score": _average(language_scores),
                 "sentences": len(language_attempts),
@@ -135,4 +138,4 @@ def build_progress(user) -> dict:
 
 class ProgressView(APIView):
     def get(self, request):
-        return Response(build_progress(request.user))
+        return Response(build_progress(request.user, request.query_params.get("language")))

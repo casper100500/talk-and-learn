@@ -24,8 +24,8 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
   const [progress, setProgress] = useState<Progress>();
 
   useEffect(() => {
-    api<Progress>('/progress/', {}, token).then(setProgress).catch(() => undefined);
-  }, [token]);
+    api<Progress>(`/progress/?language=${language.code}`, {}, token).then(setProgress).catch(() => undefined);
+  }, [token, language.code]);
 
   const stats = progress?.languages.find((item) => item.code === language.code);
   const t = strings(language.code);

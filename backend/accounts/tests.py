@@ -33,3 +33,26 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(first.data["token"], second.data["token"])
         self.assertEqual(first.data["user"]["name"], "Learner")
 
+
+
+class DeviceSessionTests(APITestCase):
+    def test_a_new_phone_gets_its_own_account_from_a_name(self):
+        response = self.client.post("/api/auth/device/", {"name": "  Anna "}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["user"]["first_name"], "Anna")
+        self.assertFalse(response.data["user"]["needs_name"])
+        other = self.client.post("/api/auth/device/", {"name": "Bob"}, format="json")
+        self.assertNotEqual(other.data["token"], response.data["token"])
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {response.data['token']}")
+        self.assertEqual(self.client.get("/api/auth/me/").data["first_name"], "Anna")
+
+    def test_a_name_is_required(self):
+        self.assertEqual(self.client.post("/api/auth/device/", {"name": " "}, format="json").status_code, 400)
+
+    @override_settings(DEBUG=True)
+    def test_the_development_learner_is_asked_for_a_name_once(self):
+        token = self.client.post("/api/auth/development-session/").data["token"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+        self.assertTrue(self.client.get("/api/auth/me/").data["needs_name"])
+        response = self.client.patch("/api/auth/me/", {"first_name": "Mykola"}, format="json")
+        self.assertFalse(response.data["needs_name"])

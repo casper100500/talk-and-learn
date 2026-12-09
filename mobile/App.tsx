@@ -7,6 +7,7 @@ import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-nati
 import { api } from './src/api';
 import { HomeScreen } from './src/HomeScreen';
 import { LanguagePicker } from './src/LanguagePicker';
+import { NameScreen } from './src/NameScreen';
 import { LANGUAGES, PracticeLanguage } from './src/languages';
 import { PracticeScreen } from './src/PracticeScreen';
 import { ProgressScreen } from './src/ProgressScreen';
@@ -25,30 +26,47 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('home');
   const [error, setError] = useState('');
 
+  // Each phone is its own learner, without registration: the first launch asks only for a
+  // name and gets a private key (token) from the PC, kept in the phone's secure storage.
+  // Later launches sign in with that key. A phone already signed in keeps its data.
+  const [askName, setAskName] = useState(false);
+
   useEffect(() => {
-    async function openDevelopmentSession() {
+    async function openSession() {
       try {
         const savedLanguage = await SecureStore.getItemAsync(LANGUAGE_KEY);
         setLanguage(LANGUAGES.find((item) => item.code === savedLanguage));
         const storedToken = await SecureStore.getItemAsync('authToken');
         if (storedToken) {
           try {
-            await api<User>('/auth/me/', {}, storedToken);
+            const user = await api<User>('/auth/me/', {}, storedToken);
             setToken(storedToken);
+            setAskName(user.needs_name);
             return;
-          } catch {
+          } catch (reason) {
+            // Only a rejected key is forgotten; a PC that is offline keeps it.
+            if (!(reason instanceof Error && /401|403|token/i.test(reason.message))) throw reason;
             await SecureStore.deleteItemAsync('authToken');
           }
         }
-        const session = await api<Session>('/auth/development-session/', { method: 'POST' });
-        await SecureStore.setItemAsync('authToken', session.token);
-        setToken(session.token);
+        setAskName(true);
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : 'Unable to start the local session.');
+        setError(reason instanceof Error ? reason.message : 'Unable to reach the PC.');
       }
     }
-    openDevelopmentSession();
+    openSession();
   }, []);
+
+  async function saveName(name: string) {
+    if (token) {
+      await api<User>('/auth/me/', { method: 'PATCH', body: JSON.stringify({ first_name: name }) }, token);
+    } else {
+      const session = await api<Session>('/auth/device/', { method: 'POST', body: JSON.stringify({ name }) });
+      await SecureStore.setItemAsync('authToken', session.token);
+      setToken(session.token);
+    }
+    setAskName(false);
+  }
 
   // Android back button returns to the menu instead of closing the app. The call screen
   // stays put so a stray press does not drop the call; it has its own leave button.
@@ -88,7 +106,9 @@ export default function App() {
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      {token && !error ? (
+      {askName && !error ? (
+        <NameScreen onSave={saveName} />
+      ) : token && !error ? (
         content()
       ) : (
         <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.app}>

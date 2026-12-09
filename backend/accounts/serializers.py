@@ -4,12 +4,20 @@ from rest_framework import serializers
 from .models import User
 
 
+# First names that mean "not asked yet" (the development session's placeholder).
+UNNAMED = ("", "Learner")
+
+
 class UserSerializer(serializers.ModelSerializer):
     name = serializers.SerializerMethodField()
+    needs_name = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ("id", "email", "first_name", "name")
+        fields = ("id", "email", "first_name", "name", "needs_name")
+
+    def get_needs_name(self, obj):
+        return obj.first_name.strip() in UNNAMED
 
     def get_name(self, obj):
         return obj.first_name or obj.email.split("@", 1)[0]

@@ -13,7 +13,7 @@ const en = {
   practiceLine: (mistakes: number, mastered: number) => `${mistakes} mistake${mistakes === 1 ? '' : 's'} from your calls · ${mastered} mastered`,
   practiceLineEmpty: 'Tap-to-answer exercises from your calls',
   progressTitle: 'My progress',
-  progressLine: (calls: number, answers: number) => `${calls} calls · ${answers} answers, all languages`,
+  progressLine: (calls: number, answers: number) => `${calls} calls · ${answers} answers`,
   progressLineEmpty: 'Calls, scores and accuracy',
   // Call menu
   home: 'Home',
@@ -80,7 +80,7 @@ const fr: Strings = {
   practiceLine: (mistakes, mastered) => `${mistakes} erreur${mistakes === 1 ? '' : 's'} de tes appels · ${mastered} maîtrisée${mastered === 1 ? '' : 's'}`,
   practiceLineEmpty: 'Des exercices tirés de tes appels',
   progressTitle: 'Mes progrès',
-  progressLine: (calls, answers) => `${calls} appels · ${answers} réponses, toutes langues`,
+  progressLine: (calls, answers) => `${calls} appels · ${answers} réponses`,
   progressLineEmpty: 'Appels, scores et précision',
   home: 'Accueil',
   calls: 'Appels',

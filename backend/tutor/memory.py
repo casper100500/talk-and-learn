@@ -34,9 +34,13 @@ def build_briefing(user, language, exclude_id=None) -> str:
     """Instructions added to Mira's system prompt; empty when there is nothing to remember."""
     notes = recent_notes(user, exclude_id)
     mistakes = weak_points(user, language)
-    if not notes and not mistakes:
+    name = (user.first_name or "").strip()
+    known_name = name and name != "Learner"
+    if not notes and not mistakes and not known_name:
         return ""
     parts = []
+    if known_name:
+        parts.append(f"The learner's name is {name}. Use it now and then, naturally.")
     if notes:
         lines = "\n".join(
             f"- {call.completed_at:%d %b} ({get_language(call.language).name} call): {call.memory}" for call in notes
