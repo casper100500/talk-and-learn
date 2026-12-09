@@ -7,10 +7,11 @@ import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, apiForm } from './api';
-import { BoltIcon, CloseIcon, HangUpIcon, MicIcon, StopIcon } from './Icons';
+import { BoltIcon, CloseIcon, HangUpIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { useMiraVoice } from './miraVoice';
 import { CallReview } from './CallReview';
+import { MicButton } from './MicButton';
 import { Strings, strings } from './i18n';
 import { colors, styles } from './theme';
 import { Flag } from './Flag';
@@ -28,6 +29,13 @@ const CAPTION_BOTTOM = 134;
 const CUE_BOTTOM = 130;
 // Longest the call rings while Mira's greeting is written; then she uses the fixed one.
 const OPENING_TIMEOUT_MS = 10000;
+// Loudness readings (dB) drive the waves around the microphone while recording.
+const RECORDING = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
+
+/** Voice loudness 0..1 from a dB reading (about -50 dB is silence, 0 dB the loudest). */
+function micLevel(db?: number): number {
+  return db === undefined ? 0.3 : Math.max(0, Math.min(1, (db + 50) / 45));
+}
 // At least one full chime before Mira picks up, even when her greeting is quick.
 const MIN_RING_MS = 3200;
 const RINGBACK = require('../assets/sounds/ringtone.wav');
@@ -38,8 +46,8 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const t = strings(language.code);
   const insets = useSafeAreaInsets();
   const [stage, setStage] = useState({ width: 0, height: 0 });
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder, 200);
+  const recorder = useAudioRecorder(RECORDING);
+  const recorderState = useAudioRecorderState(recorder, 100);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Mira "picks up" once her greeting is ready.
   const [ringing, setRinging] = useState(true);
@@ -347,26 +355,13 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         />
         <StepLights labels={t.lights} step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
         {error ? <Text style={styles.callError}>{error}</Text> : null}
-        {isRecording ? (
-          <Pressable accessibilityLabel="Stop recording" onPress={stopAndSend} style={[styles.callButtonRing, styles.callButtonRingRecording]}>
-            <View style={[styles.callButton, styles.callButtonRecording]}>
-              <StopIcon />
-              <Text style={styles.callButtonText}>RECORDING… TAP TO STOP</Text>
-            </View>
-          </Pressable>
-        ) : (
-          <Pressable
-            accessibilityLabel="Start recording"
-            disabled={thinking || speaking || wrapping}
-            onPress={startRecording}
-            style={[styles.callButtonRing, (thinking || speaking || wrapping) && styles.buttonMuted]}
-          >
-            <View style={styles.callButton}>
-              {thinking || waitingForReview ? <ActivityIndicator color="#FFF" /> : <MicIcon />}
-              <Text style={styles.callButtonText}>{ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}</Text>
-            </View>
-          </Pressable>
-        )}
+        <MicButton
+          mode={isRecording ? 'recording' : thinking || speaking || wrapping || ringing ? 'waiting' : 'idle'}
+          level={micLevel(recorderState.metering)}
+          busy={thinking || waitingForReview}
+          label={isRecording ? t.tapToSend : ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}
+          onPress={isRecording ? stopAndSend : startRecording}
+        />
       </View>
     </View>
   );
