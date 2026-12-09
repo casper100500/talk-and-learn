@@ -72,6 +72,17 @@ class SpokenReviewTests(APITestCase):
         self.assertTrue(any("You just offered the learner a short review" in m for m in self._request(6)))
         self.assertFalse(any("short review" in m for m in self._request(7)))
 
+    def test_offer_comes_back_every_six_replies(self):
+        self.assertTrue(any("would like a short review" in m for m in self._request(11)))
+        self.assertTrue(any("You just offered the learner a short review" in m for m in self._request(12)))
+        self.assertFalse(any("short review" in m for m in self._request(13)))
+
+    def test_mira_life_is_the_same_for_the_whole_call(self):
+        from tutor.services import mira_life
+
+        self.assertEqual(mira_life(42), mira_life(42))
+        self.assertNotEqual(mira_life(42), mira_life(43))
+
 
 class NoSpeechTests(APITestCase):
     def test_silence_is_reported_as_no_speech_not_as_a_failure(self):
