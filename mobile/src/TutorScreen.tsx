@@ -10,7 +10,7 @@ import { api, apiForm } from './api';
 import { BoltIcon, CloseIcon, HangUpIcon, MicIcon, StopIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { useMiraVoice } from './miraVoice';
-import { diffWords } from './textDiff';
+import { CallReview } from './CallReview';
 import { styles } from './theme';
 import { Flag } from './Flag';
 import { PracticeLanguage } from './languages';
@@ -448,38 +448,8 @@ export function ReviewScreen({ review, onExit, backLabel = 'Home', eyebrow = 'CO
       </View>
       <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
         <Text style={styles.eyebrow}>{eyebrow}</Text>
-        <Text style={styles.title}>Review your conversation</Text>
-        <Text style={styles.reportLabel}>KEY TAKEAWAY</Text>
-        <View style={styles.reportSummary}><Text style={styles.reportSummaryText}>{feedback.summary}</Text></View>
-        <Text style={styles.sectionTitle}>Quick corrections</Text>
-        {feedback.corrections.length === 0 && <Text style={styles.cardText}>No detailed corrections are available yet.</Text>}
-        {feedback.corrections.map((item, index) => {
-          const diff = diffWords(String(item.original ?? ''), String(item.better ?? ''));
-          return (
-          <View key={index} style={styles.correctionCard}>
-            <Text style={styles.correctionCaption}>YOU SAID</Text>
-            <Text style={styles.correctionOriginal}>
-              {diff.original.map((token, i) => (
-                <Text key={i} style={token.changed ? styles.mistakeWord : undefined}>{token.text}</Text>
-              ))}
-            </Text>
-            <Text style={styles.correctionCaption}>BETTER TO SAY</Text>
-            <Text style={styles.correctionBetter}>
-              {diff.better.map((token, i) => (
-                <Text key={i} style={token.changed ? styles.fixedWord : undefined}>{token.text}</Text>
-              ))}
-            </Text>
-            <Text style={styles.cardText}>{item.explanation}</Text>
-          </View>
-          );
-        })}
-        <Text style={styles.sectionTitle}>Full conversation</Text>
-        {messages.map((message, index) => (
-          <View key={index} style={styles.transcriptRow}>
-            <Text style={styles.transcriptRole}>{message.role === 'user' ? 'YOU' : 'MIRA'}</Text>
-            <Text style={styles.cardText}>{message.content}</Text>
-          </View>
-        ))}
+        <Text style={styles.title}>Call review</Text>
+        <CallReview feedback={feedback} messages={messages} />
         {score ? (
           <Pressable onPress={() => setShowScore(true)} style={({ pressed }) => [styles.button, pressed && styles.buttonMuted]}>
             <Text style={styles.buttonText}>Next: see my score  ›</Text>

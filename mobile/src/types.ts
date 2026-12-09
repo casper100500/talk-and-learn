@@ -10,8 +10,10 @@ export type Lesson = {
   exercises: Exercise[];
 };
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
-export type Correction = { original: string; better: string; explanation: string };
-export type ConversationFeedback = { summary: string; corrections: Correction[] };
+/** One mistake inside a corrected sentence; category groups the review screen. */
+export type Mistake = { wrong: string; right: string; why: string; category: string };
+export type Correction = { original: string; better: string; explanation: string; mistakes?: Mistake[] };
+export type ConversationFeedback = { summary: string; corrections: Correction[]; strengths?: string[] };
 export type ConversationScore = {
   overall: number;
   label: string;

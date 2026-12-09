@@ -50,3 +50,57 @@ export function diffWords(original: string, better: string): { original: DiffTok
     tokens.map((text, index) => ({ text, changed: normalize(text) !== '' && !kept.has(index) }));
   return { original: mark(a, keptA), better: mark(b, keptB) };
 }
+
+export type InlineToken = { text: string; kind: 'same' | 'wrong' | 'right' };
+
+/**
+ * The learner's sentence written once, with the correction inside it: removed words marked
+ * 'wrong' (shown crossed out in red), added words 'right' (green), right after each other.
+ */
+export function inlineDiff(original: string, better: string): InlineToken[] {
+  const words = (tokens: DiffToken[]) => tokens.filter((token) => token.text.trim());
+  const { original: said, better: fixed } = diffWords(original, better);
+  const a = words(said);
+  const b = words(fixed);
+  const out: InlineToken[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    // At each change: first what was said (crossed out), then the fix.
+    while (i < a.length && a[i]!.changed) out.push({ text: a[i++]!.text, kind: 'wrong' });
+    while (j < b.length && b[j]!.changed) out.push({ text: b[j++]!.text, kind: 'right' });
+    // Then one word both sentences share (the comparison keeps them in the same order).
+    if (i < a.length && j < b.length) {
+      out.push({ text: a[i]!.text, kind: 'same' });
+      i += 1;
+      j += 1;
+    } else if (i < a.length || j < b.length) {
+      if (i < a.length) out.push({ text: a[i++]!.text, kind: 'same' });
+      else j += 1;
+    }
+  }
+  // Words are separated by single spaces, which belong to no change.
+  return out.flatMap((token, index) => (index ? [{ text: ' ', kind: 'same' as const }, token] : [token]));
+}
+
+const fold = (text: string) => text.toLowerCase().replace(/’/g, "'");
+
+/**
+ * One mistake inside its sentence: the wrong words crossed out with the right ones after them.
+ * Falls back to comparing the whole sentences when the model's words are not found verbatim.
+ */
+export function markMistake(original: string, better: string, wrong: string, right: string): InlineToken[] {
+  const at = fold(original).indexOf(fold(wrong));
+  if (!wrong || at < 0) return inlineDiff(original, better);
+  const before = original.slice(0, at);
+  const said = original.slice(at, at + wrong.length);
+  const after = original.slice(at + wrong.length);
+  // Compare the two spans word by word, so unchanged words inside them stay plain
+  // ("je le fais" → "je le faisais" crosses out only "fais"); a missing word is just inserted.
+  const tokens: InlineToken[] = [
+    { text: before, kind: 'same' },
+    ...inlineDiff(said, right),
+    { text: after, kind: 'same' },
+  ];
+  return tokens.filter((token) => token.text);
+}
