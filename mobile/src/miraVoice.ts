@@ -3,6 +3,7 @@ import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiUrl } from './api';
+import { getVoiceSpeed, VOICE_RATES } from './voiceSpeed';
 import { PracticeLanguage } from './languages';
 
 // If the server voice has not started by then, fall back to the phone's voice.
@@ -36,7 +37,7 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
     setPreparing(true);
     Speech.speak(text, {
       language: language.speechLocale,
-      rate: 0.92,
+      rate: VOICE_RATES[getVoiceSpeed()],
       onStart: () => {
         setStartDelayMs(Date.now() - askedAt.current);
         setPreparing(false);
@@ -83,7 +84,7 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
     waitingForServer.current = true;
     setServerSpeaking(false);
     setPreparing(true);
-    const query = `language=${language.code}&text=${encodeURIComponent(text)}`;
+    const query = `language=${language.code}&speed=${getVoiceSpeed()}&text=${encodeURIComponent(text)}`;
     player.replace({ uri: apiUrl(`/tutor/speech/?${query}`), headers: { Authorization: `Token ${token}` } });
     player.play();
     clearTimeout(fallbackTimer.current);

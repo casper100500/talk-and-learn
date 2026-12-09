@@ -766,10 +766,13 @@ class OllamaTutor:
 class SpeechSynthesizer:
     """Mira's voice: native neural voices (Piper) from the local speech service."""
 
-    def synthesize(self, text: str, language: str) -> bytes:
+    # Learner's choice -> Piper length scale (higher = slower).
+    SPEEDS = {"slower": 1.2, "normal": 1.0, "faster": 0.87}
+
+    def synthesize(self, text: str, language: str, speed: str = "normal") -> bytes:
         response = httpx.post(
             f"{settings.SPEECH_URL}/synthesize",
-            json={"text": text, "language": language},
+            json={"text": text, "language": language, "length_scale": self.SPEEDS.get(speed, 1.0)},
             timeout=60,
         )
         response.raise_for_status()
