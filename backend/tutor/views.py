@@ -272,8 +272,9 @@ class TutorCallListView(APIView):
                 "id": call.id,
                 "language": call.language,
                 "completed_at": call.completed_at,
-                # Mira's memory note names the topics; the first thing said is the fallback.
-                "topic": call.memory or (learner_lines[0] if learner_lines else ""),
+                # A short title in the practice language, written with the review; older calls
+                # fall back to the first thing the learner said.
+                "title": feedback.get("title") or (learner_lines[0] if learner_lines else ""),
                 "replies": len(learner_lines),
                 "mistakes": sum(len(c.get("mistakes") or [c]) for c in feedback.get("corrections") or []),
                 "reviewed": bool(feedback.get("reviewed")),

@@ -1,3 +1,4 @@
+import { strings } from './i18n';
 import { StatusBar } from 'expo-status-bar';
 import { ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -27,15 +28,10 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
   }, [token]);
 
   const stats = progress?.languages.find((item) => item.code === language.code);
-  const callLine = stats?.calls
-    ? `${stats.calls} call${stats.calls === 1 ? '' : 's'} · average ${stats.average_score ?? '–'}`
-    : 'Talk freely, say goodbye for your review';
-  const practiceLine = stats?.mistakes
-    ? `${stats.mistakes} mistake${stats.mistakes === 1 ? '' : 's'} from your calls · ${stats.mastered} mastered`
-    : 'Tap-to-answer exercises from your calls';
-  const progressLine = progress
-    ? `${progress.calls.completed} calls · ${progress.sentences.answered} answers, all languages`
-    : 'Calls, scores and accuracy';
+  const t = strings(language.code);
+  const callLine = stats?.calls ? t.callLine(stats.calls, stats.average_score) : t.callLineEmpty;
+  const practiceLine = stats?.mistakes ? t.practiceLine(stats.mistakes, stats.mastered) : t.practiceLineEmpty;
+  const progressLine = progress ? t.progressLine(progress.calls.completed, progress.sentences.answered) : t.progressLineEmpty;
 
   return (
     <ScrollView style={styles.homePage} contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + 28, paddingHorizontal: 22 }}>
@@ -43,7 +39,7 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
       <View style={styles.headerRow}>
         <Pressable accessibilityLabel={`Language: ${language.name}. Tap to change.`} onPress={onChangeLanguage} style={styles.languageChip}>
           <View style={styles.pillFlag}><Flag code={language.code} width={28} /></View>
-          <Text style={styles.languageChipText}>{language.name}</Text>
+          <Text style={styles.languageChipText}>{language.nativeName}</Text>
           <Text style={styles.languageChipText}>▾</Text>
         </Pressable>
         <View accessibilityLabel={`${progress?.streak_days ?? 0} day streak`} style={styles.streakPill}>
@@ -52,26 +48,26 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage }: {
         </View>
       </View>
 
-      <Text style={[styles.pickerEyebrow, { marginTop: 28 }]}>TALK AND LEARN</Text>
-      <Text style={styles.pickerTitle}>What do you want to practise?</Text>
+      <Text style={[styles.pickerEyebrow, { marginTop: 28 }]}>{t.homeEyebrow}</Text>
+      <Text style={styles.pickerTitle}>{t.homeTitle}</Text>
 
       <View style={styles.pickerList}>
         <ActivityCard
-          title="Video call with Mira"
+          title={t.callTitle}
           subtitle={callLine}
           color="#2FB2F2"
           icon={<VideoIcon />}
           onPress={() => onOpen('calls')}
         />
         <ActivityCard
-          title="Practise my mistakes"
+          title={t.practiceTitle}
           subtitle={practiceLine}
           color="#3DB85C"
           icon={<PencilIcon />}
           onPress={() => onOpen('practice')}
         />
         <ActivityCard
-          title="My progress"
+          title={t.progressTitle}
           subtitle={progressLine}
           color="#8E6CEF"
           icon={<ChartIcon />}

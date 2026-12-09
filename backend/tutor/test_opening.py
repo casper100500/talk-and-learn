@@ -23,7 +23,7 @@ class CallStartTests(APITestCase):
         call = Conversation.objects.get(id=response.data["conversation_id"])
         self.assertEqual(call.turns.get().content, response.data["opening"])
         self.assertEqual(call.model_runs.get().purpose, ModelRun.Purpose.OPENING)
-        self.assertIn("suggest two or three possible topics", chat.call_args.args[0][0]["content"])
+        self.assertIn("Then propose today's topic", chat.call_args.args[0][0]["content"])
 
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
     def test_offline_falls_back_to_the_fixed_greeting(self, _post):
@@ -43,7 +43,7 @@ class CallListTests(APITestCase):
         older.turns.create(role="user", content="Je préfère Luigi.")
         newer = Conversation.objects.create(
             user=user, language="fr", completed_at=timezone.now(),
-            feedback={"reviewed": True, "corrections": [{"original": "a", "better": "b", "mistakes": [{}, {}]}]},
+            feedback={"reviewed": True, "title": "Les jeux vidéo", "corrections": [{"original": "a", "better": "b", "mistakes": [{}, {}]}]},
         )
         newer.turns.create(role="user", content="Je vais au maison.")
         Conversation.objects.create(user=user, language="fr")  # unfinished: not listed
@@ -51,8 +51,8 @@ class CallListTests(APITestCase):
 
         calls = self.client.get("/api/tutor/conversations/?language=fr").data["calls"]
         self.assertEqual([c["id"] for c in calls], [newer.id, older.id])
-        self.assertEqual((calls[0]["topic"], calls[0]["mistakes"], calls[0]["replies"]), ("Je vais au maison.", 2, 1))
-        self.assertEqual(calls[1]["topic"], "Talked about Luigi.")
+        self.assertEqual((calls[0]["title"], calls[0]["mistakes"], calls[0]["replies"]), ("Les jeux vidéo", 2, 1))
+        self.assertEqual(calls[1]["title"], "Je préfère Luigi.")
 
 
 class SpokenReviewTests(APITestCase):
