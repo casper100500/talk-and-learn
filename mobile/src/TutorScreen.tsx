@@ -44,8 +44,9 @@ const RECORDING = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
 function micLevel(db?: number): number {
   return db === undefined ? 0.3 : Math.max(0, Math.min(1, (db + 50) / 45));
 }
-// At least one full chime before Mira picks up, even when her greeting is quick.
-const MIN_RING_MS = 3200;
+// The ring lasts at least this long before Mira's greeting is turned into speech (which
+// then adds a second or two while it keeps ringing).
+const MIN_RING_MS = 1800;
 const RINGBACK = require('../assets/sounds/ringtone.wav');
 
 /** Video call with Mira in the language chosen on the home screen. */
@@ -59,6 +60,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Mira "picks up" once her greeting is ready.
   const [ringing, setRinging] = useState(true);
+  const [answering, setAnswering] = useState(false);
   const ringTone = useAudioPlayer(RINGBACK);
   const [conversationId, setConversationId] = useState<number>();
   const [turnCount, setTurnCount] = useState(0);
@@ -115,7 +117,9 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     // While the call "rings", the PC asks the model for a greeting with topic ideas. If that
     // fails or takes too long, Mira opens with the fixed greeting and the call starts on the
     // first message as before.
-    // Like a real call: it rings at least once, and Mira picks up when her greeting is ready.
+    // Like a real call: it keeps ringing while her greeting is written and turned into speech;
+    // Mira "picks up" at the moment her voice starts (see the effect below), so the call never
+    // opens on a thinking Mira.
     ringTone.loop = true;
     ringTone.play();
     const startedRinging = Date.now();
@@ -127,10 +131,9 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       answered = true;
       pickUpTimer = setTimeout(() => {
         if (left) return;
-        ringTone.pause();
         if (id) setConversationId(id);
         setMessages([{ role: 'assistant', content: opening }]);
-        setRinging(false);
+        setAnswering(true);
         voice.say(opening);
       }, Math.max(0, MIN_RING_MS - (Date.now() - startedRinging)));
     };
@@ -148,6 +151,14 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     // Open the call once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Pick up once the greeting is audible (or its voice failed: then show the call anyway).
+  useEffect(() => {
+    if (!ringing || !answering || voice.preparing) return;
+    ringTone.pause();
+    setRinging(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ringing, answering, voice.preparing, voice.speaking]);
 
   useEffect(() => {
     if (!pendingReview || voice.preparing || voice.speaking) return;
