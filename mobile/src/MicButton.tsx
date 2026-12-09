@@ -1,12 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from './AppText';
 
 import { MicIcon, MicOffIcon } from './Icons';
 
 export type MicMode = 'idle' | 'recording' | 'waiting';
 
-const SIZE = 84;
+const SIZE = 70;
 
 /**
  * The call's one round button, like a voice-chat app: tap the microphone to talk (it turns red
@@ -16,6 +15,7 @@ export function MicButton({ mode, level, label, busy, onPress }: {
   mode: MicMode;
   /** Voice loudness 0..1 while recording. */
   level: number;
+  /** Spoken by screen readers; not shown, to keep the call screen small. */
   label: string;
   /** Show a small spinner under the crossed microphone (text or review being prepared). */
   busy?: boolean;
@@ -65,25 +65,21 @@ export function MicButton({ mode, level, label, busy, onPress }: {
           onPress={onPress}
           style={({ pressed }) => [s.button, { backgroundColor: color }, pressed && { transform: [{ scale: 0.94 }] }]}
         >
-          {mode === 'waiting' ? <MicOffIcon size={36} color="#B9B4D6" /> : <MicIcon size={38} />}
+          {mode === 'waiting' ? <MicOffIcon size={30} color="#B9B4D6" /> : <MicIcon size={32} />}
         </Pressable>
-      </View>
-      <View style={s.labelRow}>
-        {busy ? <ActivityIndicator size="small" color="#C9B8F2" /> : null}
-        <Text style={[s.label, mode === 'recording' && { color: '#FF8A80' }]}>{label}</Text>
+        {busy ? <ActivityIndicator style={s.busy} size="small" color="#C9B8F2" /> : null}
       </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { alignItems: 'center', gap: 8 },
-  stage: { width: SIZE * 1.8, height: SIZE * 1.35, alignItems: 'center', justifyContent: 'center' },
+  wrap: { alignItems: 'center' },
+  stage: { width: SIZE * 1.6, height: SIZE * 1.2, alignItems: 'center', justifyContent: 'center' },
+  busy: { position: 'absolute', bottom: -4 },
   ring: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: SIZE / 2 },
   button: {
     width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 8,
   },
-  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 20 },
-  label: { color: '#C9B8F2', fontSize: 13, fontWeight: '800', letterSpacing: 1 },
 });
