@@ -3,7 +3,7 @@ import { File } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Switch, View } from 'react-native';
 import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -420,23 +420,16 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
             label={isRecording ? (handsFree ? t.listeningHandsFree : t.tapToSend) : handsFree && !thinking && !speaking && !wrapping && !ringing ? t.handsFreeReady : ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}
             onPress={isRecording ? stopAndSend : () => { startRecording(); }}
           />
-          {/* Tap / Hands-free, stacked small on the right. */}
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <View style={{ borderRadius: 14, backgroundColor: '#2A2847', padding: 3, gap: 2 }}>
-              {[false, true].map((on) => (
-                <Pressable
-                  key={String(on)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: handsFree === on }}
-                  onPress={() => switchHandsFree(on)}
-                  style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 11, alignItems: 'center', backgroundColor: handsFree === on ? '#7C5CFF' : 'transparent' }}
-                >
-                  <Text style={{ color: handsFree === on ? '#FFF' : '#B9B4D6', fontSize: 11, fontWeight: '800' }} numberOfLines={1}>
-                    {on ? t.handsFree : t.tapMode}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+          {/* Real-time talk (hands-free) on or off: a plain switch with a short label. */}
+          <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+            <Switch
+              accessibilityLabel={t.realTime}
+              value={handsFree}
+              onValueChange={switchHandsFree}
+              trackColor={{ false: '#3B3858', true: '#7C5CFF' }}
+              thumbColor="#FFF"
+            />
+            <Text style={{ color: '#B9B4D6', fontSize: 11, fontWeight: '700' }} numberOfLines={1}>{t.realTime}</Text>
           </View>
         </View>
       </View>

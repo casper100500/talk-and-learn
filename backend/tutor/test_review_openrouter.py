@@ -16,12 +16,13 @@ class WholeCallReviewTests(TestCase):
         self.call = Conversation.objects.create(user=user, language="fr")
         self.call.turns.create(role="assistant", content="Tu jouais à quoi ?")
         self.call.turns.create(role="user", content="Je le fais quand j'ai été petit.")
+        self.call.turns.create(role="assistant", content="On dit plutôt : je le faisais. Et maintenant ?")
         self.call.turns.create(role="user", content="Je voudrais parler sur Mario.")
 
     def answer(self, messages, **kwargs):
         system = messages[0]["content"]
         if "double-checking" in system:
-            return json.dumps({"valid": [1]})
+            return json.dumps({"invalid": [2]})
         if "reviewing what a learner said" in system:
             return json.dumps({"corrections": [
                 {"line": 1, "better": "Je le faisais quand j'étais petit.", "mistakes": [
@@ -36,7 +37,7 @@ class WholeCallReviewTests(TestCase):
             return json.dumps({"summary": "Belle discussion sur les jeux.", "title": "Les jeux vidéo"})
         return "Well done."
 
-    def test_all_mistakes_of_a_line_are_kept_and_unconfirmed_ones_dropped(self):
+    def test_all_mistakes_of_a_line_are_kept_and_rejected_ones_dropped(self):
         with patch.object(OllamaTutor, "_chat", side_effect=self.answer) as chat:
             feedback = OllamaTutor().feedback(self.call)
         self.assertTrue(feedback["reviewed"])
@@ -50,6 +51,18 @@ class WholeCallReviewTests(TestCase):
         review_call = next(c for c in chat.call_args_list if "reviewing" in c.args[0][0]["content"])
         self.assertEqual(review_call.kwargs["reasoning"], "medium")
         self.assertIn("tutor had said: Tu jouais à quoi ?", review_call.args[0][1]["content"])
+        # Mira's in-call correction comes right after the line it corrects.
+        self.assertIn("(tutor answered: On dit plutôt : je le faisais. Et maintenant ?)", review_call.args[0][1]["content"])
+
+    def test_a_check_without_a_clear_rejection_keeps_the_review(self):
+        def answer(messages, **kwargs):
+            if "double-checking" in messages[0]["content"]:
+                return json.dumps({"valid": [1]})  # wrong shape: nothing is rejected
+            return self.answer(messages, **kwargs)
+
+        with patch.object(OllamaTutor, "_chat", side_effect=answer):
+            feedback = OllamaTutor().feedback(self.call)
+        self.assertEqual(len(feedback["corrections"]), 2)
 
     def test_a_failed_review_is_not_shown_as_no_mistakes(self):
         def busy(messages, **kwargs):
