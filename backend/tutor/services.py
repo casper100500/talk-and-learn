@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from .languages import LANGUAGES, get_language
 from .memory import build_briefing
-from .models import Conversation
+from .models import Conversation, ConversationTurn
 from .ollama_models import default_chat_model, review_model, uses_openrouter
 
 
@@ -49,8 +49,12 @@ def system_prompt(language: str, briefing: str = "") -> str:
         "markdown, lists, or emoji. The learner's words come from automatic speech recognition, "
         "so names may be misspelled and a strange word is often a recognition error: assume the "
         "most likely meaning and keep the conversation going instead of asking about that word. "
-        "Correct only a clear grammar mistake, gently and at most once; never repeat a correction. "
-        "Finish with a natural question that keeps the learner talking."
+        "Behave like a good language teacher in conversation: when the learner's last message has a "
+        "clear, important mistake (wrong tense, gender or article, preposition, wrong word), start "
+        "your reply with a short, natural correction in your own words, always in the practice language (never English unless "
+        "that is the practice language), like 'On dit plutôt : …' in French, giving only the corrected words, then answer what they said and "
+        "continue. Correct at most one mistake per reply; ignore small slips and anything that may "
+        "be a speech-recognition error. Finish with a natural question that keeps the learner talking."
     )
     return f"{prompt}\n\n{briefing}" if briefing else prompt
 
@@ -76,6 +80,28 @@ MEMORY_PROMPT = (
     "Only include what the learner actually said; skip words that look like speech-recognition "
     "errors. Do not judge their language level. Plain text only."
 )
+
+
+REVIEW_OFFER_AFTER = 5
+
+
+def review_offer_instruction(language: str) -> str:
+    return (
+        f"Answer the learner as usual in {language}, but end your reply by asking whether they "
+        "would like a short review of the main mistakes they have made so far in this call, "
+        "instead of your usual question."
+    )
+
+
+def spoken_review_instruction(language: str) -> str:
+    return (
+        "You just offered the learner a short review of their mistakes. If they said yes (in any "
+        f"words), give it now in simple {language}, spoken like a teacher, in at most five short "
+        "sentences: the two or three most important mistake patterns from this call, each with "
+        "what they said and the correct way to say it. Then ask a question to continue the "
+        "conversation. If they declined, say that is fine and simply continue the conversation. "
+        "Plain sentences only: no lists, symbols or formatting, because this is read aloud."
+    )
 
 
 def closing_instruction(language: str) -> str:
@@ -401,6 +427,13 @@ class OllamaTutor:
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if mode == "closing":
             messages.append({"role": "system", "content": closing_instruction(language.name)})
+        else:
+            # Like a teacher: after a few exchanges, offer a short spoken review; give it on yes.
+            said = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
+            if said == REVIEW_OFFER_AFTER:
+                messages.append({"role": "system", "content": review_offer_instruction(language.name)})
+            elif said == REVIEW_OFFER_AFTER + 1:
+                messages.append({"role": "system", "content": spoken_review_instruction(language.name)})
         return {
             "messages": messages,
             "model": chat_model_for(conversation),

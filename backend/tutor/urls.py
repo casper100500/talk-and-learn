@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    TutorCallListView,
     TutorCallStartView,
     TutorConversationView,
     TutorFinishView,
@@ -21,6 +22,7 @@ urlpatterns = [
     path("voice/", TutorVoiceView.as_view(), name="tutor-voice"),
     path("transcribe/", TutorTranscribeView.as_view(), name="tutor-transcribe"),
     path("speech/", TutorSpeechView.as_view(), name="tutor-speech"),
+    path("conversations/", TutorCallListView.as_view(), name="tutor-calls"),
     path("conversations/<int:conversation_id>/", TutorConversationView.as_view(), name="tutor-conversation"),
     path("conversations/<int:conversation_id>/finish/", TutorFinishView.as_view(), name="tutor-finish"),
 ]
