@@ -264,7 +264,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   }
 
   const waitingForReview = finishing || ((reviewing || !!pendingReview) && !speaking && !voice.preparing);
-  if (review) return <ReviewScreen review={review} onExit={onExit} language={language} backLabel={t.calls} />;
+  if (review) return <ReviewScreen review={review} onExit={onExit} language={language} token={token} backLabel={t.calls} />;
   if (ringing) return <CallingScreen language={language} onCancel={leaveCall} />;
   if (waitingForReview) return <PreparingReview t={t} />;
 
@@ -324,9 +324,11 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         <View style={styles.hangUpSlot}>
           <Pressable
             accessibilityLabel="End call and see review"
-            onPress={endCall}
-            disabled={processing || finishing || reviewing}
-            style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed, (processing || finishing || reviewing) && styles.buttonMuted]}
+            // During Mira's spoken goodbye review, hanging up just stops her: the written review
+            // appears as soon as it is ready.
+            onPress={reviewing || pendingReview ? () => { voice.stop(); } : endCall}
+            disabled={processing || finishing}
+            style={({ pressed }) => [styles.hangUpButton, pressed && styles.hangUpButtonPressed, (processing || finishing) && styles.buttonMuted]}
           >
             <HangUpIcon />
           </Pressable>
@@ -492,8 +494,23 @@ function CallCue({ state, seconds, finishing }: { state: MiraState; seconds: num
   );
 }
 
-export function ReviewScreen({ review, onExit, language, backLabel, eyebrow }: {
+/** The review read aloud by Mira: each mistake as "you said … / better … / rule", in order. */
+function spokenReview(feedback: ConversationFeedback, t: Strings): string {
+  const lines = feedback.corrections.flatMap((c) => (c.mistakes?.length
+    ? c.mistakes.map((m) => t.spokenMistake(m.wrong, m.right, m.why))
+    : [t.spokenMistake(c.original, c.better, c.explanation)]));
+  if (!lines.length) return t.spokenNone;
+  let text = t.spokenIntro(lines.length);
+  for (const line of lines) {
+    if ((text + line).length > 2800) break; // the voice service reads at most 3000 characters
+    text += ` ${line}`;
+  }
+  return text;
+}
+
+export function ReviewScreen({ review, onExit, language, token, backLabel, eyebrow }: {
   review: Review;
+  token: string;
   onExit: () => void;
   language: PracticeLanguage;
   backLabel?: string;
@@ -503,6 +520,9 @@ export function ReviewScreen({ review, onExit, language, backLabel, eyebrow }: {
   const t = strings(language.code);
   const { feedback, messages, score } = review;
   const back = backLabel ?? t.home;
+  const voice = useMiraVoice(language, token);
+  const listening = voice.preparing || voice.speaking;
+  useEffect(() => () => { voice.stop(); }, [voice.stop]);
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
       <StatusBar style="dark" />
@@ -515,6 +535,12 @@ export function ReviewScreen({ review, onExit, language, backLabel, eyebrow }: {
         <Text style={styles.eyebrow}>{eyebrow ?? t.callComplete}</Text>
         <Text style={styles.title}>{t.reviewTitle}</Text>
         {score ? <CompactScore score={score} t={t} /> : null}
+        <Pressable
+          onPress={() => (listening ? voice.stop() : voice.say(spokenReview(feedback, t)))}
+          style={({ pressed }) => [styles.button, { backgroundColor: listening ? '#3B3858' : colors.purple }, pressed && styles.buttonMuted]}
+        >
+          {voice.preparing ? <ActivityIndicator color="#FFF" /> : <Text style={styles.buttonText}>{listening ? t.stopListening : t.listen}</Text>}
+        </Pressable>
         <CallReview feedback={feedback} messages={messages} t={t} />
       </ScrollView>
     </View>

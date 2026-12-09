@@ -23,7 +23,7 @@ class CallStartTests(APITestCase):
         call = Conversation.objects.get(id=response.data["conversation_id"])
         self.assertEqual(call.turns.get().content, response.data["opening"])
         self.assertEqual(call.model_runs.get().purpose, ModelRun.Purpose.OPENING)
-        self.assertIn("Then propose today's topic", chat.call_args.args[0][0]["content"])
+        self.assertIn("then suggest today's topic", chat.call_args.args[0][0]["content"])
 
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
     def test_offline_falls_back_to_the_fixed_greeting(self, _post):

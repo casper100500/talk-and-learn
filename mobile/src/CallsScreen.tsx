@@ -42,7 +42,7 @@ export function CallsScreen({ token, language, onCall, onExit }: {
     }
   }
 
-  if (review) return <ReviewScreen review={review} onExit={() => setReview(undefined)} backLabel={t.calls} eyebrow={t.pastCall} language={language} />;
+  if (review) return <ReviewScreen review={review} onExit={() => setReview(undefined)} backLabel={t.calls} eyebrow={t.pastCall} language={language} token={token} />;
 
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>

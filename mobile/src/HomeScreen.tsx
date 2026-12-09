@@ -9,7 +9,7 @@ import { Flag } from './Flag';
 import { ChartIcon, FlameIcon, PencilIcon, VideoIcon } from './Icons';
 import { PracticeLanguage } from './languages';
 import { styles } from './theme';
-import { Progress, AiUsage } from './types';
+import { AiUsage, Progress, User } from './types';
 
 type Activity = 'calls' | 'practice' | 'progress';
 
@@ -24,10 +24,12 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage, onSettin
   const insets = useSafeAreaInsets();
   const [progress, setProgress] = useState<Progress>();
   const [usage, setUsage] = useState<AiUsage>();
+  const [nickname, setNickname] = useState('');
 
   useEffect(() => {
     api<Progress>(`/progress/?language=${language.code}`, {}, token).then(setProgress).catch(() => undefined);
     api<AiUsage>('/tutor/usage/', {}, token).then(setUsage).catch(() => undefined);
+    api<User>('/auth/me/', {}, token).then((me) => setNickname(me.needs_name ? '' : me.first_name)).catch(() => undefined);
   }, [token, language.code]);
 
   const stats = progress?.languages.find((item) => item.code === language.code);
@@ -57,14 +59,11 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage, onSettin
             <FlameIcon />
             <Text style={styles.languageChipText}>{progress?.streak_days ?? 0}</Text>
           </View>
-          <Pressable accessibilityLabel={t.settings} onPress={onSettings} style={styles.streakPill}>
-            <Text style={styles.languageChipText}>⚙</Text>
-          </Pressable>
         </View>
       </View>
 
       <Text style={[styles.pickerEyebrow, { marginTop: 28 }]}>{t.homeEyebrow}</Text>
-      <Text style={styles.pickerTitle}>{t.homeTitle}</Text>
+      <Text style={styles.pickerTitle}>{t.greeting(nickname)} {t.homeTitle}</Text>
 
       <View style={styles.pickerList}>
         <ActivityCard
@@ -87,6 +86,13 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage, onSettin
           color="#8E6CEF"
           icon={<ChartIcon />}
           onPress={() => onOpen('progress')}
+        />
+        <ActivityCard
+          title={t.settings}
+          subtitle={t.settingsLine}
+          color="#6F6A75"
+          icon={<Text style={{ color: '#FFF', fontSize: 28, lineHeight: 32 }}>⚙</Text>}
+          onPress={onSettings}
         />
       </View>
     </ScrollView>

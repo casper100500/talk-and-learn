@@ -62,6 +62,12 @@ const en = {
   legendRight: 'green',
   legendCorrect: ' = correct',
   why: 'Why?',
+  listen: '🔊  Listen to my mistakes',
+  stopListening: '■  Stop',
+  spokenIntro: (n: number) => `Here ${n === 1 ? 'is the mistake' : `are the ${n} mistakes`} from this call.`,
+  spokenMistake: (wrong: string, right: string, why: string) =>
+    `You said: ${wrong}. ${right ? `Better: ${right}.` : 'Leave it out.'} ${why}`,
+  spokenNone: 'No mistakes in this call. Well done!',
   showConversation: 'Show full conversation ▾',
   hideConversation: 'Hide full conversation ▴',
   categories: {} as Record<string, string>,
@@ -88,11 +94,14 @@ const en = {
   correctAnswer: 'Correct',
   // Settings
   settings: 'Settings',
+  settingsLine: 'Nickname, level, translations, AI usage',
   levelFor: (language: string) => `My level in ${language}`,
   levels: { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' } as Record<string, string>,
   levelHints: { beginner: 'Simple words and short sentences', intermediate: 'Everyday conversation', advanced: 'Natural, rich language' } as Record<string, string>,
-  nativeLanguage: 'My own language (for translations)',
-  nativeNames: { uk: 'Українська', en: 'English', ru: 'Русский', pl: 'Polski', de: 'Deutsch', es: 'Español' } as Record<string, string>,
+  nativeLanguage: 'Language for translations',
+  nickname: 'My nickname',
+  greeting: (name: string) => name ? `Hi, ${name}!` : 'Hi!',
+  nativeNames: { uk: 'Українська', ru: 'Русский', en: 'English', fr: 'Français' } as Record<string, string>,
   usageTitle: 'AI requests today',
   usageNote: (limit: number | null) => limit
     ? `Free AI service: about ${limit} requests a day, shared by everyone using this PC. A call turn uses 2, a review 3, a quiz 1.`
@@ -159,6 +168,11 @@ const fr: Strings = {
   legendRight: 'vert',
   legendCorrect: ' = correct',
   why: 'Pourquoi ?',
+  listen: '🔊  Écouter mes erreurs',
+  stopListening: '■  Arrêter',
+  spokenIntro: (n) => n === 1 ? "Voici l'erreur de cet appel." : `Voici les ${n} erreurs de cet appel.`,
+  spokenMistake: (wrong, right, why) => `Tu as dit : ${wrong}. ${right ? `On dit : ${right}.` : 'Il faut l’enlever.'} ${why}`,
+  spokenNone: 'Aucune erreur dans cet appel. Bravo !',
   showConversation: 'Voir toute la conversation ▾',
   hideConversation: 'Masquer la conversation ▴',
   categories: {
@@ -194,11 +208,14 @@ const fr: Strings = {
   yourAnswer: 'Toi',
   correctAnswer: 'Correct',
   settings: 'Réglages',
+  settingsLine: 'Pseudo, niveau, traductions, usage IA',
   levelFor: (language) => `Mon niveau en ${language}`,
   levels: { beginner: 'Débutant', intermediate: 'Intermédiaire', advanced: 'Avancé' },
   levelHints: { beginner: 'Mots simples, phrases courtes', intermediate: 'Conversation de tous les jours', advanced: 'Langue naturelle et riche' },
-  nativeLanguage: 'Ma langue (pour les traductions)',
-  nativeNames: { uk: 'Українська', en: 'English', ru: 'Русский', pl: 'Polski', de: 'Deutsch', es: 'Español' },
+  nativeLanguage: 'Langue des traductions',
+  nickname: 'Mon pseudo',
+  greeting: (name) => name ? `Salut, ${name} !` : 'Salut !',
+  nativeNames: { uk: 'Українська', ru: 'Русский', en: 'English', fr: 'Français' },
   usageTitle: "Requêtes IA aujourd'hui",
   usageNote: (limit) => limit
     ? `Service IA gratuit : environ ${limit} requêtes par jour, partagées par tous sur ce PC. Un tour d'appel en utilise 2, un bilan 3, un quiz 1.`
