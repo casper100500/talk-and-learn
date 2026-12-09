@@ -381,7 +381,8 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         onLayout={(event) => setStage({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
       >
         {stage.height > 0 && <MiraAvatar state={avatarState} width={stage.width} height={stage.height} />}
-        {subtitles && !thinking && !isRecording && miraLine ? (
+        {/* Stays while the learner answers (hands-free records right after Mira speaks). */}
+        {subtitles && !thinking && miraLine ? (
           <View
             style={[styles.captionBox, { bottom: 42, backgroundColor: 'rgba(10,8,24,0.42)', padding: 10, maxHeight: Math.max(90, stage.height * 0.28) }]}
             accessibilityLiveRegion="polite"
