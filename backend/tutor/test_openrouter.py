@@ -64,3 +64,23 @@ class OpenRouterTests(TestCase):
 
     def test_configured_models_are_offered(self):
         self.assertEqual([m["name"] for m in chat_models()], ["vendor/chat", "vendor/other"])
+
+    @patch("tutor.services.httpx.post")
+    def test_end_check_and_reply_are_asked_together(self, post):
+        def openrouter(url, json, headers, timeout):
+            return completion('{"end": false}' if "response_format" in json else "Ça va bien, et toi ?")
+
+        post.side_effect = openrouter
+        decision, reply = OllamaTutor().respond(self.conversation, "Ça va ?")
+        self.assertFalse(decision.end)
+        self.assertEqual((reply.provider, reply.content), ("openrouter", "Ça va bien, et toi ?"))
+        self.assertEqual(post.call_count, 2)
+
+    @patch("tutor.services.httpx.post")
+    def test_no_chat_reply_is_kept_when_the_learner_leaves(self, post):
+        post.side_effect = lambda url, json, headers, timeout: completion(
+            '{"end": true}' if "response_format" in json else "Bonne idée !"
+        )
+        decision, reply = OllamaTutor().respond(self.conversation, "Au revoir !")
+        self.assertTrue(decision.end)
+        self.assertIsNone(reply)

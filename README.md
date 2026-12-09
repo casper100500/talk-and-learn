@@ -147,6 +147,18 @@ Set `OLLAMA_MODEL` to use another installed model. If Ollama is unavailable,
 the tutor endpoint returns a clearly marked fallback reply so the rest of the
 application remains testable.
 
+## Whisper on an NVIDIA GPU (optional)
+
+On the CPU, French transcription (Whisper `medium`) takes about 10 s per answer. With an
+NVIDIA card and Docker GPU support, add this line to `.env` (`:` instead of `;` on Linux):
+
+```dotenv
+COMPOSE_FILE=compose.yaml;compose.gpu.yaml
+```
+
+and rebuild with `docker compose up -d --build speech`. On a GTX 1060 a French answer then
+takes about 1.3 s. A Mac keeps the CPU setup.
+
 ## Choosing OpenRouter (default) or Ollama
 
 `LLM_PROVIDER` picks where Mira's text comes from: `openrouter` (default) or `ollama`.

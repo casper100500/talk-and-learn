@@ -60,8 +60,8 @@ def complete_conversation(conversation, tutor):
             conversation.save(update_fields=("memory", "updated_at"))
 
 
-def save_mira_line(conversation, tutor, mode, purpose):
-    reply = tutor.reply(conversation, mode=mode)
+def save_mira_line(conversation, tutor, mode, purpose, reply=None):
+    reply = reply or tutor.reply(conversation, mode=mode)
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.ASSISTANT,
@@ -93,7 +93,7 @@ def add_tutor_turn(conversation, message, tutor):
     )
     turn_count = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
 
-    decision = tutor.wants_to_end(conversation, message)
+    decision, chat_reply = tutor.respond(conversation, message)
     ModelRun.objects.create(
         conversation=conversation,
         purpose=ModelRun.Purpose.DECISION,
@@ -107,7 +107,7 @@ def add_tutor_turn(conversation, message, tutor):
         reply = save_mira_line(conversation, tutor, "closing", ModelRun.Purpose.FAREWELL)
         complete_conversation(conversation, tutor)
     else:
-        reply = save_mira_line(conversation, tutor, "chat", ModelRun.Purpose.REPLY)
+        reply = save_mira_line(conversation, tutor, "chat", ModelRun.Purpose.REPLY, reply=chat_reply)
 
     return {
         "conversation_id": conversation.id,

@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 from django.contrib.auth import get_user_model
@@ -108,16 +108,19 @@ class TutorTests(APITestCase):
     @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="Salut, ça va bien. Je voudrais parler de musique.")
     @patch("tutor.services.httpx.post")
     def test_ollama_reply_is_used_while_learner_keeps_talking(self, post, _transcribe):
-        post.return_value.json.side_effect = [
-            {"message": {"content": '{"end": false}'}},
-            {"message": {"content": "Super ! Quelle musique écoutes-tu ?"}},
-        ]
+        def ollama(url, json, timeout):  # the end check and the reply run at the same time
+            response = MagicMock()
+            content = '{"end": false}' if json.get("format") == "json" else "Super ! Quelle musique écoutes-tu ?"
+            response.json.return_value = {"message": {"content": content}}
+            return response
+
+        post.side_effect = ollama
         audio = SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")
         response = self.client.post("/api/tutor/voice/", {"audio": audio, "language": "fr"}, format="multipart")
 
         self.assertFalse(response.data["completed"])
         self.assertEqual(response.data["reply"], "Super ! Quelle musique écoutes-tu ?")
-        decision_request = post.call_args_list[0].kwargs["json"]
+        decision_request = next(c.kwargs["json"] for c in post.call_args_list if c.kwargs["json"].get("format"))
         self.assertEqual(decision_request["format"], "json")
         self.assertIn("Salut, ça va bien", decision_request["messages"][-1]["content"])
 
