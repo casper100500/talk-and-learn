@@ -80,6 +80,9 @@ models, clone the repository, and run `docker compose up --build`.
 
 ## Run the complete development stack
 
+On Windows, double-click `start.bat`: it starts Docker Desktop and all the containers, then
+shows the address to open in Expo Go. Use the command below after changing dependencies.
+
 The normal workflow only requires Docker Desktop and Ollama on the host. Python,
 Node.js, PostgreSQL, and Android build dependencies run in containers.
 
