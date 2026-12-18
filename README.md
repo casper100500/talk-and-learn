@@ -11,9 +11,9 @@ thin client.
 ## Demo
 
 A one-minute call with Mira: the greeting, one sentence with mistakes, her correction,
-and the review at the end. Click the picture to watch the video.
+and the review at the end.
 
-[<img src="docs/images/demo-poster.jpg" alt="Watch the demo: a call with Mira" width="240">](docs/media/talk-and-learn-demo.mp4)
+https://github.com/user-attachments/assets/c9340ba4-7950-4999-b3f0-6c3094d315ef
 
 ## What this project demonstrates
 
