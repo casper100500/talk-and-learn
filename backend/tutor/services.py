@@ -10,7 +10,7 @@ import httpx
 from django.db import connections
 from django.utils import timezone
 
-from .chat_models import default_chat_model, review_model, uses_openrouter
+from .chat_models import default_chat_model, fits_provider, review_model
 from .corrections import call_corrections, line_correction, normalize_text, says_goodbye
 from .languages import LANGUAGES, get_language
 from .llm import get_client
@@ -75,8 +75,8 @@ STRICT = {"temperature": 0, "num_predict": 160, "repeat_penalty": 1.15}
 def chat_model_for(conversation: Conversation) -> str:
     """The model Mira uses in this call: the learner's pick, or the configured default."""
     picked = conversation.chat_model
-    # A call started on local Ollama keeps a local name; OpenRouter ids are "vendor/model".
-    if picked and ("/" in picked) == uses_openrouter():
+    # A call started with another provider keeps that provider's model name.
+    if picked and fits_provider(picked):
         return picked
     return default_chat_model()
 
@@ -235,9 +235,8 @@ class Tutor:
                     language.farewell
                     if mode == "closing"
                     else (
-                        "The AI tutor is offline, but your message was saved. "
-                        f"You wrote: “{last_message}” Check Ollama/OpenRouter and send another message "
-                        "to continue the AI conversation."
+                        "Sorry, my AI gave no answer just now, but your message was saved. "
+                        f"You said: “{last_message}” Please say something again in a moment."
                     )
                 ),
                 provider="fallback",

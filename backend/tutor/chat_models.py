@@ -18,11 +18,32 @@ def uses_openrouter() -> bool:
     return settings.LLM_PROVIDER == "openrouter"
 
 
+def provider() -> str:
+    """The provider in use: "openrouter", "openai" or "ollama"."""
+    name = settings.LLM_PROVIDER
+    return name if name in ("openrouter", "openai") else "ollama"
+
+
 def default_chat_model() -> str:
-    return settings.OPENROUTER_MODEL if uses_openrouter() else settings.OLLAMA_MODEL
+    return {
+        "openrouter": settings.OPENROUTER_MODEL,
+        "openai": settings.OPENAI_MODEL,
+        "ollama": settings.OLLAMA_MODEL,
+    }[provider()]
+
+
+def fits_provider(model: str) -> bool:
+    """Whether a model saved with an earlier call belongs to the provider in use now."""
+    if provider() == "openrouter":
+        return "/" in model  # OpenRouter ids are "vendor/model"
+    if provider() == "openai":
+        return model == settings.OPENAI_MODEL
+    return "/" not in model and model != settings.OPENAI_MODEL
 
 
 def review_model() -> str:
+    if provider() == "openai":
+        return settings.OPENAI_REVIEW_MODEL
     if not uses_openrouter():
         return settings.OLLAMA_REVIEW_MODEL
     # Automatic mode: the review picks only among the preferred models.
@@ -79,6 +100,16 @@ def chat_models() -> list[dict]:
     With OpenRouter: the configured model ids instead."""
     if uses_openrouter():
         return _openrouter_models()
+    if provider() == "openai":
+        return [
+            {
+                "name": settings.OPENAI_MODEL,
+                "size_gb": None,
+                "parameters": "",
+                "family": "openai",
+                "default": True,
+            }
+        ]
     if _cache["models"] is not None and monotonic() - _cache["at"] < CACHE_SECONDS:
         return _cache["models"]
     limit = settings.CHAT_MODEL_MAX_GB * 1024**3

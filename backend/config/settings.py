@@ -146,8 +146,17 @@ OLLAMA_REVIEW_MODEL = os.getenv("OLLAMA_REVIEW_MODEL") or OLLAMA_MODEL
 CHAT_MODEL_MAX_GB = float(os.getenv("CHAT_MODEL_MAX_GB", "5.5"))
 SPEECH_URL = os.getenv("SPEECH_URL", "http://localhost:9000").rstrip("/")
 
-# Where Mira's text comes from: "openrouter" (hosted models, default) or "ollama" (local).
+# Where Mira's text comes from: "openrouter" (free hosted models, default), "openai" (paid
+# models, with your own OpenAI key) or "ollama" (local models).
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").strip().lower()
+
+OPENAI_URL = os.getenv("OPENAI_URL", "https://api.openai.com/v1").rstrip("/")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+# A small, fast model for the live chat; a stronger one for the review at the end.
+OPENAI_MODEL = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
+OPENAI_REVIEW_MODEL = os.getenv("OPENAI_REVIEW_MODEL") or "gpt-6.1-terra"
+# Optional: how long a thinking model may think (for example "low"); empty = model default.
+OPENAI_REASONING_EFFORT = os.getenv("OPENAI_REASONING_EFFORT", "").strip()
 OPENROUTER_URL = os.getenv("OPENROUTER_URL", "https://openrouter.ai/api/v1").rstrip("/")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 # "auto" (default): the backend finds a free model that answers, see tutor/llm/openrouter.py.

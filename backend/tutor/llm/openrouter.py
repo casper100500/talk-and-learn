@@ -5,8 +5,6 @@ client never depends on one model. It asks the candidates one by one, skips a mo
 just refused, and in automatic mode reads the list of free models from OpenRouter itself.
 """
 
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from time import monotonic
 
 import httpx
@@ -15,7 +13,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from ..usage import count_request
-from .base import ChatResult
+from .base import ChatResult, post_with_deadline
 
 # OPENROUTER_MODEL=auto: any free model that answers. For the review only the preferred
 # models (OPENROUTER_FALLBACK_MODELS) are used: it needs a model known to be good enough.
@@ -39,10 +37,6 @@ LIST_SECONDS = 3600
 FREE_MODELS_KEY = "openrouter_free_models"
 FREE_MODELS_AT_KEY = "openrouter_free_models_at"
 CURRENT_KEY = "openrouter_current_model"
-
-# httpx's timeout only limits the wait for the next bytes, and OpenRouter keeps a slow
-# request alive with empty lines. The pool lets the caller stop waiting after a fixed time.
-_pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix="openrouter")
 
 
 def is_auto(model: str) -> bool:
@@ -161,20 +155,16 @@ class OpenRouterClient:
 
     def _ask(self, model: str, payload: dict, timeout: float, json_format: bool) -> ChatResult:
         """One request to one model, given up after `timeout` seconds."""
-        future = _pool.submit(
-            httpx.post,
-            f"{settings.OPENROUTER_URL}/chat/completions",
-            json={"model": model, **payload},
-            headers={
-                "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
-                "X-Title": "Talk and Learn",
-            },
-            timeout=timeout,
-        )
         try:
-            response = future.result(timeout=timeout)
-        except FutureTimeout:
-            raise httpx.ReadTimeout(f"{model} gave no answer in {timeout:.0f} seconds") from None
+            response = post_with_deadline(
+                f"{settings.OPENROUTER_URL}/chat/completions",
+                timeout=timeout,
+                json={"model": model, **payload},
+                headers={
+                    "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
+                    "X-Title": "Talk and Learn",
+                },
+            )
         finally:
             count_request(self.provider)
         if response.status_code == 429:

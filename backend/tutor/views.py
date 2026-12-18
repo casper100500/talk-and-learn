@@ -1,7 +1,6 @@
 from time import perf_counter
 
 import httpx
-from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -21,7 +20,7 @@ from .ai_status import (
     check_ai,
     openrouter_free_tier,
 )
-from .chat_models import chat_models, default_chat_model, review_model
+from .chat_models import chat_models, default_chat_model, provider, review_model
 from .languages import get_language
 from .memory import recent_notes, weak_points
 from .models import Conversation, ConversationTurn, ModelRun
@@ -341,12 +340,12 @@ class AiUsageView(APIView):
         summary="Today's LLM requests and the daily limit", responses={200: AiUsageSerializer}
     )
     def get(self, request):
-        from .chat_models import uses_openrouter
+        from .chat_models import provider, uses_openrouter
         from .models import AiUsage
 
         if not uses_openrouter():
             return Response(
-                {"provider": "ollama", "requests": None, "rate_limited": 0, "daily_limit": None}
+                {"provider": provider(), "requests": None, "rate_limited": 0, "daily_limit": None}
             )
         usage = AiUsage.objects.filter(day=timezone.localdate(), provider="openrouter").first()
         free = openrouter_free_tier()
@@ -444,7 +443,7 @@ class TutorModelsView(APIView):
     def get(self, request):
         return Response(
             {
-                "provider": settings.LLM_PROVIDER,
+                "provider": provider(),
                 "default": default_chat_model(),
                 "review_model": review_model(),
                 "models": chat_models(),

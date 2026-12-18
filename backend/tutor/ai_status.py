@@ -7,7 +7,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
-from .chat_models import default_chat_model, uses_openrouter
+from .chat_models import default_chat_model, provider, uses_openrouter
 from .llm import get_client
 from .llm import openrouter as router
 from .models import AiUsage, ModelRun
@@ -51,10 +51,10 @@ def daily_limit() -> int | None:
 
 def ai_status() -> dict:
     """Provider, the model in use, the last answer, and today's requests."""
-    provider = "openrouter" if uses_openrouter() else "ollama"
+    name = provider()
     automatic = uses_openrouter() and router.is_auto(default_chat_model())
     last = (
-        ModelRun.objects.filter(provider=provider, success=True)
+        ModelRun.objects.filter(provider=name, success=True)
         .exclude(model__in=(router.AUTO, router.AUTO_REVIEW))
         .order_by("-id")
         .first()
@@ -64,17 +64,17 @@ def ai_status() -> dict:
         model = cache.get(router.CURRENT_KEY) or (last.model if last else "")
     else:
         model = default_chat_model()
-    usage = AiUsage.objects.filter(day=timezone.localdate(), provider=provider).first()
+    usage = AiUsage.objects.filter(day=timezone.localdate(), provider=name).first()
     free_models = cache.get(router.FREE_MODELS_KEY) if automatic else None
     return {
-        "provider": provider,
+        "provider": name,
         "automatic": automatic,
         "model": model,
         "last_answer_ms": last.latency_ms if last else None,
         "last_answer_at": last.created_at if last else None,
         "free_models": len(free_models) if free_models is not None else None,
         "free_models_checked_at": cache.get(router.FREE_MODELS_AT_KEY) if automatic else None,
-        "requests_today": (usage.requests if usage else 0) if uses_openrouter() else None,
+        "requests_today": (usage.requests if usage else 0) if name != "ollama" else None,
         "refused_today": usage.rate_limited if usage else 0,
         "daily_limit": daily_limit(),
         "check": check,

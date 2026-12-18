@@ -16,8 +16,9 @@ thin client.
   structured JSON, a second request double-checks every correction, and plain code rules
   drop "corrections" that rewrite the sentence. A review that failed is never shown as
   "no mistakes".
-- **One interface for model providers.** Hosted models through OpenRouter (default) or
-  local models through Ollama. One setting switches between them.
+- **One interface for model providers.** Free hosted models through OpenRouter (default),
+  paid models through OpenAI, or local models through Ollama. One setting switches
+  between them.
 - **Free models that take care of themselves.** The backend finds a free OpenRouter model
   that answers, moves on at once when one is busy, and keeps a hard time limit on every
   request.
@@ -133,10 +134,12 @@ All settings live in `.env`; `.env.example` describes each one.
 | Setting | Meaning |
 |---|---|
 | `EXPO_PUBLIC_API_URL` | Where the phone finds the backend |
-| `LLM_PROVIDER` | `openrouter` (default) or `ollama` |
+| `LLM_PROVIDER` | `openrouter` (default, free models), `openai` (paid models) or `ollama` (local models) |
 | `OPENROUTER_API_KEY` | Your OpenRouter key |
 | `OPENROUTER_MODEL`, `OPENROUTER_REVIEW_MODEL` | `auto` (default), or one model id for the live chat and for the review |
 | `OPENROUTER_FALLBACK_MODELS` | Preferred models, tried first and in this order |
+| `OPENAI_API_KEY` | Your OpenAI key, only with `LLM_PROVIDER=openai` |
+| `OPENAI_MODEL`, `OPENAI_REVIEW_MODEL` | OpenAI models for the live chat and for the review |
 
 Free models are often busy, and sometimes one stops being free. With `auto` the backend
 reads the list of free models from OpenRouter, asks the preferred ones first, moves on
@@ -144,6 +147,10 @@ at once when a model refuses, and skips that model for five minutes. The end-of-
 review uses only the preferred models. In the app, Settings shows the provider, the
 model in use and today's requests, with a button that runs this check on request. The
 learner never picks a model; that is a server setting.
+
+The free models have a daily limit of requests (50 with a new OpenRouter key). When that
+is not enough, set `LLM_PROVIDER=openai` and `OPENAI_API_KEY`: a short call then costs
+well under one cent.
 
 Models ending in `:free` cost nothing but have a daily request limit, and their
 providers may log prompts. Allow free endpoints in OpenRouter's privacy settings,
