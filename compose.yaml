@@ -89,8 +89,9 @@ services:
       - mobile_node_modules:/app/node_modules
       - mobile_node_modules:/workspace/node_modules
       # Expo's project id lives here. Expo Go keeps the phone's sign-in key under this id,
-      # so it must stay the same when the container is created again.
-      - expo_home:/root/.expo
+      # so it must stay the same when the container is created again. It is kept in a
+      # folder next to the database, so removing Docker volumes does not lose it.
+      - ./data/expo:/root/.expo
     depends_on:
       backend:
         condition: service_healthy
@@ -129,7 +130,6 @@ services:
       - ./artifacts/android:/output
 
 volumes:
-  expo_home:
   mobile_node_modules:
   whisper_models:
 
