@@ -120,6 +120,10 @@ models. The stack is ready when `http://127.0.0.1:8000/api/health/` answers.
 In Expo Go on the phone, open `exp://<address of this computer>:8081`. Enter a
 nickname, pick a language, and call Mira.
 
+There is no registration on purpose, so a demo starts in seconds. The app asks only for
+a name. The backend then creates an account for this phone and gives it a random key,
+which the phone keeps in its secure storage and sends with every request.
+
 ### 4. Optional: an administrator
 
 ```sh
@@ -240,4 +244,7 @@ compose.yaml
   make the call feel closer to a real conversation.
 - **A background task queue.** The end-of-call review runs while Mira says goodbye. A
   queue such as Celery would let it run fully outside the request.
+- **A real sign-in.** Email with a confirmation message, or Google, so a learner can
+  move to a new phone and keep their calls. The email and password endpoints already
+  exist in the API; the app does not show them.
 - **A production setup.** The project runs in development mode on one computer.
