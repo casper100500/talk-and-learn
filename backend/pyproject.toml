@@ -55,19 +55,10 @@ django_settings_module = "config.settings"
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.test_settings"
-python_files = ["tests.py", "test_*.py"]
-testpaths = ["accounts", "learning", "practice", "tutor"]
+python_files = ["test_*.py"]
+testpaths = ["tests"]
 
 # Tests read `response.data[...]` and `.first().field` directly; a missing value fails the test anyway.
 [[tool.mypy.overrides]]
-module = [
-    "*.tests",
-    "practice.test_quizzes",
-    "tutor.test_memory",
-    "tutor.test_models",
-    "tutor.test_opening",
-    "tutor.test_openrouter",
-    "tutor.test_progress",
-    "tutor.test_review_openrouter",
-]
+module = ["tests.*"]
 disable_error_code = ["union-attr", "index"]

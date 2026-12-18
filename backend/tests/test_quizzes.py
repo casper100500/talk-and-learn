@@ -1,3 +1,5 @@
+"""Tests for AI-written quizzes: the question rules and the quiz endpoint."""
+
 import json
 import random
 from unittest.mock import patch
@@ -6,17 +8,17 @@ from django.contrib.auth import get_user_model
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from tutor.models import AiUsage
+from practice.quizzes import check_build, check_choice
 from tutor.services import Tutor
-from tutor.usage import count_request
-
-from .quizzes import check_build, check_choice
 
 
 class QuizCheckTests(APITestCase):
+    """Tests for the rules that accept or reject an AI-written quiz question."""
+
     rng = random.Random(1)
 
     def test_a_choice_question_needs_one_gap_and_one_right_answer_among_four(self):
+        """Verify a choice question needs one gap and one right answer among four options."""
         good = {
             "sentence": "Je vais ___ maison.",
             "options": ["à la", "au", "en", "dans"],
@@ -33,6 +35,7 @@ class QuizCheckTests(APITestCase):
         self.assertIsNone(check_choice({**good, "sentence": "Je vais à la maison."}, [], self.rng))
 
     def test_build_tiles_contain_the_answer_and_only_buildable_alternatives(self):
+        """Verify the tiles contain the answer, and only alternatives they can build are accepted."""
         item = check_build(
             {
                 "source": "Я йду додому.",
@@ -50,13 +53,17 @@ class QuizCheckTests(APITestCase):
 
 
 class QuizViewTests(APITestCase):
+    """Tests for the quiz endpoint."""
+
     def setUp(self):
+        """Create a signed-in learner."""
         self.user = get_user_model().objects.create_user("quiz@example.com", "StrongPass123!")
         self.client.credentials(
             HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=self.user).key}"
         )
 
     def test_the_quiz_is_written_at_the_learners_level(self):
+        """Verify the quiz is requested at the learner's level for that language."""
         self.user.levels = {"fr": "beginner"}
         self.user.save()
         questions = [
@@ -82,47 +89,9 @@ class QuizViewTests(APITestCase):
         self.assertIn("beginner (A1-A2)", chat.call_args.args[0][0]["content"])
 
     def test_a_broken_answer_twice_is_reported_not_shown(self):
+        """Verify a model answer that stays unusable is reported as an error, not shown."""
         with patch.object(Tutor, "_chat", return_value=json.dumps({"questions": []})):
             response = self.client.post(
                 "/api/practice/quiz/", {"language": "fr", "kind": "choice"}, format="json"
             )
         self.assertEqual(response.status_code, 503)
-
-
-class SettingsAndUsageTests(APITestCase):
-    def setUp(self):
-        self.user = get_user_model().objects.create_user("levels@example.com", "StrongPass123!")
-        self.client.credentials(
-            HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=self.user).key}"
-        )
-
-    def test_levels_per_language_and_native_language(self):
-        response = self.client.patch(
-            "/api/auth/me/", {"levels": {"fr": "beginner"}, "native_language": "uk"}, format="json"
-        )
-        self.assertEqual(response.data["levels"], {"fr": "beginner"})
-        self.client.patch("/api/auth/me/", {"levels": {"en": "advanced"}}, format="json")
-        self.user.refresh_from_db()
-        self.assertEqual((self.user.level("fr"), self.user.level("en")), ("beginner", "advanced"))
-        self.assertEqual(
-            self.client.patch(
-                "/api/auth/me/", {"levels": {"fr": "expert"}}, format="json"
-            ).status_code,
-            400,
-        )
-
-    def test_mira_speaks_at_the_chosen_level(self):
-        from tutor.memory import build_briefing
-
-        self.user.levels = {"en": "advanced"}
-        self.user.save()
-        self.assertIn("advanced (B2-C1)", build_briefing(self.user, "en"))
-        self.assertIn("intermediate (B1)", build_briefing(self.user, "fr"))
-
-    def test_requests_are_counted_per_day(self):
-        AiUsage.objects.all().delete()
-        count_request("openrouter")
-        count_request("openrouter")
-        count_request("openrouter", rate_limited=True)
-        usage = AiUsage.objects.get(provider="openrouter")
-        self.assertEqual((usage.requests, usage.rate_limited), (2, 1))

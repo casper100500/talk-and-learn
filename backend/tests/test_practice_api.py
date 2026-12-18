@@ -1,110 +1,23 @@
-import random
+"""Tests for the practice API: saved mistakes, sessions and answers."""
+
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 from learning.models import Exercise, Lesson
+from practice.models import Mistake, PracticeAttempt
+from practice.services import record_call_mistakes, save_mistake
 from tutor.models import Conversation
 from tutor.views import complete_conversation
 
-from .exercises import (
-    build_exercise,
-    changed_span,
-    choose_exercise,
-    gap_exercise,
-    lesson_sentence,
-    order_exercise,
-)
-from .models import Mistake, PracticeAttempt
-from .services import record_call_mistakes, save_mistake
-
-
-class ExerciseTests(SimpleTestCase):
-    def setUp(self):
-        self.rng = random.Random(7)
-
-    def test_gap_offers_the_fix_the_learner_word_and_a_lookalike(self):
-        exercise = gap_exercise(
-            "fr", "Tu as passé ton journée ?", "Tu as passé ta journée ?", self.rng
-        )
-        self.assertEqual(exercise["sentence"], "Tu as passé ____ journée ?")
-        self.assertEqual(exercise["answer"], "ta")
-        self.assertEqual(len(exercise["options"]), 3)
-        self.assertIn("ton", exercise["options"])  # what the learner actually said
-        self.assertIn(next(o for o in exercise["options"] if o not in ("ta", "ton")), ("tes",))
-
-    def test_gap_keeps_punctuation_and_capitals(self):
-        exercise = gap_exercise(
-            "en",
-            "Yesterday I have played football and I go home.",
-            "Yesterday I played football and I went home.",
-            self.rng,
-        )
-        # Two separate changes cannot become one gap.
-        self.assertIsNone(exercise)
-        exercise = gap_exercise(
-            "en", "She don't like coffee.", "She doesn't like coffee.", self.rng
-        )
-        self.assertEqual(exercise["sentence"], "She ____ like coffee.")
-        self.assertEqual(exercise["answer"], "doesn't")
-
-    def test_multi_word_change_becomes_one_gap(self):
-        exercise = gap_exercise(
-            "fr", "Je suis allé au maison.", "Je suis allé à la maison.", self.rng
-        )
-        self.assertEqual(exercise["sentence"], "Je suis allé ____ maison.")
-        self.assertEqual(exercise["answer"], "à la")
-        self.assertIn("au", exercise["options"])
-
-    def test_punctuation_only_difference_has_no_span(self):
-        self.assertIsNone(changed_span("Oh, hyper marché !", "Oh hyper marché."))
-
-    def test_order_tiles_are_shuffled_words_of_the_correct_sentence(self):
-        exercise = order_exercise("Ich bin nach Hause gegangen.", self.rng)
-        self.assertEqual(sorted(exercise["tiles"]), sorted("Ich bin nach Hause gegangen.".split()))
-        self.assertNotEqual(exercise["tiles"], "Ich bin nach Hause gegangen.".split())
-        self.assertIsNone(order_exercise("Danke.", self.rng))
-
-    def test_choose_needs_a_real_difference(self):
-        self.assertIsNone(choose_exercise("Auf Wiedersehen.", "Auf Wiedersehen!", self.rng))
-        exercise = choose_exercise("I am agree.", "I agree.", self.rng)
-        self.assertEqual(set(exercise["options"]), {"I am agree.", "I agree."})
-
-    def test_kinds_rotate_and_fall_back(self):
-        kinds = [
-            build_exercise("en", "She don't like coffee.", "She doesn't like coffee.", self.rng, i)[
-                "kind"
-            ]
-            for i in range(3)
-        ]
-        self.assertEqual(kinds, ["gap", "order", "choose"])
-        # Too long for tiles and two changes for a gap: only "which is correct" is left.
-        long_original = (
-            "Yesterday I go to the big new cinema near my house with my two best friend."
-        )
-        long_better = (
-            "Yesterday I went to the big new cinema near my house with my two best friends."
-        )
-        self.assertEqual(
-            build_exercise("en", long_original, long_better, self.rng, 1)["kind"], "choose"
-        )
-
-    def test_lesson_prompt_gives_the_wrong_sentence(self):
-        self.assertEqual(
-            lesson_sentence("Correct this sentence: I go to the cinema yesterday."),
-            "I go to the cinema yesterday.",
-        )
-        self.assertEqual(lesson_sentence("Elle a parti hier."), "Elle a parti hier.")
-        self.assertIsNone(
-            lesson_sentence("Complete the sentence: We ___ dinner at home last night. (cook)")
-        )
-
 
 class PracticeApiTests(APITestCase):
+    """Tests for saved mistakes and the practice API."""
+
     def setUp(self):
+        """Create a signed-in learner and one French lesson sentence."""
         self.user = get_user_model().objects.create_user("learner@example.com", "StrongPass123!")
         token = Token.objects.create(user=self.user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
@@ -117,6 +30,7 @@ class PracticeApiTests(APITestCase):
         )
 
     def test_reviewed_call_corrections_become_mistakes_once(self):
+        """Verify the corrections of a reviewed call are saved as mistakes only once."""
         call = Conversation.objects.create(
             user=self.user,
             language="fr",
@@ -137,6 +51,7 @@ class PracticeApiTests(APITestCase):
 
     @patch("tutor.views.Tutor.feedback")
     def test_finishing_a_call_saves_its_mistakes(self, feedback):
+        """Verify finishing a call saves the mistakes from its review."""
         feedback.return_value = {
             "summary": "ok",
             "reviewed": True,
@@ -155,6 +70,7 @@ class PracticeApiTests(APITestCase):
         self.assertEqual(Mistake.objects.filter(user=self.user, language="fr").count(), 1)
 
     def test_session_puts_call_mistakes_first_then_lesson_sentences(self):
+        """Verify a session lists the learner's call mistakes first, then lesson sentences."""
         save_mistake(
             self.user,
             "fr",
@@ -177,9 +93,11 @@ class PracticeApiTests(APITestCase):
         self.assertEqual(exercises[1]["exercise_id"], self.lesson_exercise.id)
 
     def test_unknown_language_is_rejected(self):
+        """Verify a session in an unknown language is rejected."""
         self.assertEqual(self.client.get("/api/practice/session/?language=xx").status_code, 400)
 
     def test_answers_are_recorded_and_count_toward_mastery(self):
+        """Verify answers are recorded, count toward mastery and show in the progress."""
         mistake = save_mistake(
             self.user, "fr", "Tu as passé ton journée ?", "Tu as passé ta journée ?"
         )
@@ -210,6 +128,7 @@ class PracticeApiTests(APITestCase):
         self.assertEqual((french["sentences"], french["accuracy"], french["mistakes"]), (3, 67, 1))
 
     def test_wrong_correction_can_be_removed_by_its_owner_only(self):
+        """Verify a learner can delete only their own saved mistake."""
         mine = save_mistake(self.user, "fr", "Je suis allé.", "Je suis allée.")
         other = get_user_model().objects.create_user("other@example.com", "StrongPass123!")
         theirs = save_mistake(other, "fr", "Je suis 20 ans.", "J'ai 20 ans.")
@@ -220,6 +139,7 @@ class PracticeApiTests(APITestCase):
         self.assertEqual(list(Mistake.objects.values_list("id", flat=True)), [theirs.id])
 
     def test_cannot_practise_someone_elses_mistake(self):
+        """Verify an answer to another learner's mistake does not change that mistake."""
         other = get_user_model().objects.create_user("other@example.com", "StrongPass123!")
         mistake = save_mistake(other, "fr", "Je suis 20 ans.", "J'ai 20 ans.")
         self.client.post(

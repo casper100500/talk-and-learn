@@ -31,32 +31,26 @@ thin client.
 
 ## How a call works
 
-One answer from the learner and one reply from Mira:
+Each box says what happens and which part of the system does it:
 
 ```mermaid
-sequenceDiagram
-    participant Phone as Phone app<br/>(Expo)
-    participant API as Backend<br/>(Django REST)
-    participant Speech as Speech service<br/>(Whisper + Piper)
-    participant LLM as LLM provider<br/>(OpenRouter or Ollama)
-    participant DB as PostgreSQL
+flowchart TD
+    A["<b>Mira greets the learner</b> and suggests topics<br/>LLM writes the text, Piper speaks it"]
+    B["<b>The learner answers by voice</b><br/>Phone app records it"]
+    C["<b>The voice becomes text</b><br/>Speech service: Whisper"]
+    D["<b>Mira's reply is written</b><br/>LLM: OpenRouter or Ollama"]
+    E["<b>The reply becomes Mira's voice</b><br/>Speech service: Piper"]
+    F["<b>The learner hears Mira</b><br/>Phone app plays the audio"]
+    G{"Did the learner<br/>say goodbye?"}
+    H["<b>Review and score of the call</b><br/>LLM finds the mistakes, the backend checks them<br/>and saves them in PostgreSQL"]
 
-    Phone->>API: 1. recorded answer
-    API->>Speech: speech to text
-    Speech-->>API: text
-    API-->>Phone: what Mira heard
-
-    Phone->>API: 2. the answer as text
-    API->>LLM: write the reply, and should the call end?
-    LLM-->>API: Mira's reply
-    API->>DB: save both turns
-    API-->>Phone: Mira's reply as text
-
-    Phone->>API: 3. ask for Mira's voice
-    API->>Speech: text to voice
-    Speech-->>API: audio
-    API-->>Phone: audio
+    A --> B --> C --> D --> E --> F --> G
+    G -- no --> B
+    G -- yes --> H
 ```
+
+The backend (Django) sits in the middle of every step: the phone talks only to the
+backend, and the backend calls the speech service, the LLM and the database.
 
 The whole call:
 
@@ -197,6 +191,7 @@ backend/
   practice/     saved mistakes, exercises and quizzes
   learning/     seeded lessons used to fill up practice sessions
   config/       Django settings and URLs
+  tests/        pytest tests, one file per feature
 speech/         FastAPI service: Whisper and Piper
 mobile/         Expo / React Native app (TypeScript)
 docs/           optional setups
