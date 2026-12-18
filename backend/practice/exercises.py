@@ -18,16 +18,29 @@ MIN_ORDER_TILES, MAX_ORDER_TILES = 3, 10
 # Words learners mix up, used as the third option of a gap exercise.
 CONFUSABLE = {
     "en": [
-        ["a", "an", "the"], ["in", "on", "at", "to", "into"], ["for", "of", "from", "with", "about"],
-        ["is", "are", "was", "were", "be", "been"], ["do", "does", "did", "don't", "doesn't", "didn't"],
-        ["have", "has", "had"], ["much", "many"], ["this", "that", "these", "those"],
-        ["he", "she", "it", "they"], ["his", "her", "its", "their"], ["go", "goes", "went", "gone"],
+        ["a", "an", "the"],
+        ["in", "on", "at", "to", "into"],
+        ["for", "of", "from", "with", "about"],
+        ["is", "are", "was", "were", "be", "been"],
+        ["do", "does", "did", "don't", "doesn't", "didn't"],
+        ["have", "has", "had"],
+        ["much", "many"],
+        ["this", "that", "these", "those"],
+        ["he", "she", "it", "they"],
+        ["his", "her", "its", "their"],
+        ["go", "goes", "went", "gone"],
     ],
     "fr": [
-        ["le", "la", "les", "l'", "un", "une", "des"], ["du", "de", "de la", "des", "d'"],
-        ["à", "au", "aux", "en", "dans", "sur", "chez", "à la"], ["mon", "ma", "mes"], ["ton", "ta", "tes"],
-        ["son", "sa", "ses"], ["ce", "cet", "cette", "ces"], ["ai", "as", "a", "suis", "es", "est"],
-        ["avons", "avez", "ont", "sommes", "êtes", "sont"], ["parti", "partie", "partis", "parties"],
+        ["le", "la", "les", "l'", "un", "une", "des"],
+        ["du", "de", "de la", "des", "d'"],
+        ["à", "au", "aux", "en", "dans", "sur", "chez", "à la"],
+        ["mon", "ma", "mes"],
+        ["ton", "ta", "tes"],
+        ["son", "sa", "ses"],
+        ["ce", "cet", "cette", "ces"],
+        ["ai", "as", "a", "suis", "es", "est"],
+        ["avons", "avez", "ont", "sommes", "êtes", "sont"],
+        ["parti", "partie", "partis", "parties"],
         ["allé", "allée", "allés", "allées"],
     ],
 }
@@ -62,8 +75,10 @@ def changed_span(original: str, better: str):
     na = [_norm(t) for t in a]
     nb = [_norm(t) for t in b]
     ops = [
-        op for op in difflib.SequenceMatcher(None, na, nb, autojunk=False).get_opcodes()
-        if op[0] != "equal" and any(na[op[1]:op[2]] + nb[op[3]:op[4]])  # ignore punctuation-only tokens
+        op
+        for op in difflib.SequenceMatcher(None, na, nb, autojunk=False).get_opcodes()
+        if op[0] != "equal"
+        and any(na[op[1] : op[2]] + nb[op[3] : op[4]])  # ignore punctuation-only tokens
     ]
     if len(ops) != 1:
         return None
@@ -97,8 +112,9 @@ def gap_exercise(language: str, original: str, better: str, rng: random.Random) 
     wrong = " ".join(core(t) for t in wrong_tokens).strip()
     if not correct:
         return None
-    lead = re.match(r"^[^\w']*", tokens[j1]).group()
-    trail = re.search(r"[^\w']*$", tokens[j2 - 1]).group()
+    # Both patterns also match an empty string, so they always match.
+    lead = re.match(r"^[^\w']*", tokens[j1]).group()  # type: ignore[union-attr]
+    trail = re.search(r"[^\w']*$", tokens[j2 - 1]).group()  # type: ignore[union-attr]
     sentence = " ".join(tokens[:j1] + [f"{lead}{GAP}{trail}"] + tokens[j2:])
     options = [correct]
     if wrong and wrong.lower() != correct.lower():
@@ -109,7 +125,13 @@ def gap_exercise(language: str, original: str, better: str, rng: random.Random) 
     if len(options) < 2:
         return None
     rng.shuffle(options)
-    return {"kind": "gap", "instruction": "Fill the gap", "sentence": sentence, "options": options, "answer": correct}
+    return {
+        "kind": "gap",
+        "instruction": "Fill the gap",
+        "sentence": sentence,
+        "options": options,
+        "answer": correct,
+    }
 
 
 def order_exercise(better: str, rng: random.Random) -> dict | None:
@@ -121,7 +143,12 @@ def order_exercise(better: str, rng: random.Random) -> dict | None:
         rng.shuffle(tiles)
         if tiles != tokens:
             break
-    return {"kind": "order", "instruction": "Build the correct sentence", "tiles": tiles, "answer": " ".join(tokens)}
+    return {
+        "kind": "order",
+        "instruction": "Build the correct sentence",
+        "tiles": tiles,
+        "answer": " ".join(tokens),
+    }
 
 
 def choose_exercise(original: str, better: str, rng: random.Random) -> dict | None:
@@ -129,10 +156,17 @@ def choose_exercise(original: str, better: str, rng: random.Random) -> dict | No
         return None
     options = [better, original]
     rng.shuffle(options)
-    return {"kind": "choose", "instruction": "Which sentence is correct?", "options": options, "answer": better}
+    return {
+        "kind": "choose",
+        "instruction": "Which sentence is correct?",
+        "options": options,
+        "answer": better,
+    }
 
 
-def build_exercise(language: str, original: str, better: str, rng: random.Random, preferred: int = 0) -> dict | None:
+def build_exercise(
+    language: str, original: str, better: str, rng: random.Random, preferred: int = 0
+) -> dict | None:
     """One exercise, trying the kinds in rotation from `preferred` so a session mixes them."""
     makers = {
         "gap": lambda: gap_exercise(language, original, better, rng),

@@ -1,10 +1,10 @@
 from time import perf_counter
 
+import httpx
 from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-import httpx
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,14 +12,19 @@ from rest_framework.views import APIView
 from learning.models import Lesson
 from practice.services import record_call_mistakes
 
-from .models import Conversation, ConversationTurn, ModelRun
-from .serializers import TutorCallStartSerializer, TutorMessageSerializer, TutorSpeechSerializer, TutorTranscribeSerializer, TutorVoiceSerializer
 from .languages import get_language
 from .memory import recent_notes, weak_points
+from .models import Conversation, ConversationTurn, ModelRun
 from .ollama_models import chat_models, default_chat_model, review_model
 from .scoring import score_conversation
+from .serializers import (
+    TutorCallStartSerializer,
+    TutorMessageSerializer,
+    TutorSpeechSerializer,
+    TutorTranscribeSerializer,
+    TutorVoiceSerializer,
+)
 from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber, chat_model_for
-
 
 
 def get_or_create_conversation(user, data, opening=None):
@@ -37,7 +42,9 @@ def get_or_create_conversation(user, data, opening=None):
     if lesson_id := data.get("lesson_id"):
         lesson = get_object_or_404(Lesson, id=lesson_id, is_published=True)
     language = get_language(data.get("language"))
-    conversation = Conversation.objects.create(user=user, lesson=lesson, language=language.code, chat_model=model)
+    conversation = Conversation.objects.create(
+        user=user, lesson=lesson, language=language.code, chat_model=model
+    )
     ConversationTurn.objects.create(
         conversation=conversation,
         role=ConversationTurn.Role.ASSISTANT,
@@ -150,7 +157,9 @@ def add_tutor_turn(conversation, message, tutor, defer_review=False):
         if not defer_review:
             complete_conversation(conversation, tutor)
     else:
-        reply = save_mira_line(conversation, tutor, "chat", ModelRun.Purpose.REPLY, reply=chat_reply)
+        reply = save_mira_line(
+            conversation, tutor, "chat", ModelRun.Purpose.REPLY, reply=chat_reply
+        )
 
     return {
         "conversation_id": conversation.id,
@@ -177,8 +186,13 @@ class TutorMessageView(APIView):
 
         conversation = get_or_create_conversation(request.user, data)
         if conversation.completed_at:
-            return Response({"detail": "This conversation is already complete."}, status=status.HTTP_409_CONFLICT)
-        result = add_tutor_turn(conversation, data["message"], self.tutor, defer_review=data["defer_review"])
+            return Response(
+                {"detail": "This conversation is already complete."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        result = add_tutor_turn(
+            conversation, data["message"], self.tutor, defer_review=data["defer_review"]
+        )
         return Response(result, status=status.HTTP_201_CREATED)
 
 
@@ -192,18 +206,28 @@ class TutorTranscribeView(APIView):
         serializer.is_valid(raise_exception=True)
         started = perf_counter()
         try:
-            transcript = self.transcriber.transcribe(serializer.validated_data["audio"], serializer.validated_data["language"])
+            transcript = self.transcriber.transcribe(
+                serializer.validated_data["audio"], serializer.validated_data["language"]
+            )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 422:
                 # Whisper heard no words (silence or noise): not a fault, the phone just listens again.
-                return Response({"detail": "No speech heard.", "code": "no_speech"}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
-            return Response({"detail": f"Speech transcription failed: {exc}"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+                return Response(
+                    {"detail": "No speech heard.", "code": "no_speech"},
+                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                )
+            return Response(
+                {"detail": f"Speech transcription failed: {exc}"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return Response(
                 {"detail": f"Speech transcription failed: {exc}"},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        return Response({"transcript": transcript, "server_ms": int((perf_counter() - started) * 1000)})
+        return Response(
+            {"transcript": transcript, "server_ms": int((perf_counter() - started) * 1000)}
+        )
 
 
 class TutorVoiceView(APIView):
@@ -216,7 +240,10 @@ class TutorVoiceView(APIView):
         data = serializer.validated_data
         conversation = get_or_create_conversation(request.user, data)
         if conversation.completed_at:
-            return Response({"detail": "This conversation is already complete."}, status=status.HTTP_409_CONFLICT)
+            return Response(
+                {"detail": "This conversation is already complete."},
+                status=status.HTTP_409_CONFLICT,
+            )
         try:
             transcript = self.transcriber.transcribe(data["audio"], conversation.language)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
@@ -227,7 +254,6 @@ class TutorVoiceView(APIView):
         result = add_tutor_turn(conversation, transcript, self.tutor)
         result["transcript"] = transcript
         return Response(result, status=status.HTTP_201_CREATED)
-
 
 
 def review_payload(conversation):
@@ -290,16 +316,22 @@ class AiUsageView(APIView):
         from .ollama_models import uses_openrouter
 
         if not uses_openrouter():
-            return Response({"provider": "ollama", "requests": None, "rate_limited": 0, "daily_limit": None})
+            return Response(
+                {"provider": "ollama", "requests": None, "rate_limited": 0, "daily_limit": None}
+            )
         usage = AiUsage.objects.filter(day=timezone.localdate(), provider="openrouter").first()
         free = openrouter_free_tier()
-        return Response({
-            "provider": "openrouter",
-            "requests": usage.requests if usage else 0,
-            "rate_limited": usage.rate_limited if usage else 0,
-            "free_tier": free,
-            "daily_limit": None if free is None else FREE_TIER_DAILY if free else PAID_TIER_DAILY,
-        })
+        return Response(
+            {
+                "provider": "openrouter",
+                "requests": usage.requests if usage else 0,
+                "rate_limited": usage.rate_limited if usage else 0,
+                "free_tier": free,
+                "daily_limit": (
+                    None if free is None else FREE_TIER_DAILY if free else PAID_TIER_DAILY
+                ),
+            }
+        )
 
 
 RECENT_CALLS = 30
@@ -310,28 +342,33 @@ class TutorCallListView(APIView):
 
     def get(self, request):
         language = get_language(request.query_params.get("language")).code
-        calls = (
-            Conversation.objects.filter(user=request.user, language=language, completed_at__isnull=False)
-            .order_by("-completed_at")[:RECENT_CALLS]
-        )
+        calls = Conversation.objects.filter(
+            user=request.user, language=language, completed_at__isnull=False
+        ).order_by("-completed_at")[:RECENT_CALLS]
         items = []
         for call in calls:
             learner_lines = list(
-                call.turns.filter(role=ConversationTurn.Role.USER).order_by("created_at", "id").values_list("content", flat=True)
+                call.turns.filter(role=ConversationTurn.Role.USER)
+                .order_by("created_at", "id")
+                .values_list("content", flat=True)
             )
             feedback = call.feedback or {}
-            items.append({
-                "id": call.id,
-                "language": call.language,
-                "completed_at": call.completed_at,
-                # A short title in the practice language, written with the review; older calls
-                # fall back to the first thing the learner said.
-                "title": feedback.get("title") or (learner_lines[0] if learner_lines else ""),
-                "replies": len(learner_lines),
-                "mistakes": sum(len(c.get("mistakes") or [c]) for c in feedback.get("corrections") or []),
-                "reviewed": bool(feedback.get("reviewed")),
-                "score": (call.score or {}).get("overall"),
-            })
+            items.append(
+                {
+                    "id": call.id,
+                    "language": call.language,
+                    "completed_at": call.completed_at,
+                    # A short title in the practice language, written with the review; older calls
+                    # fall back to the first thing the learner said.
+                    "title": feedback.get("title") or (learner_lines[0] if learner_lines else ""),
+                    "replies": len(learner_lines),
+                    "mistakes": sum(
+                        len(c.get("mistakes") or [c]) for c in feedback.get("corrections") or []
+                    ),
+                    "reviewed": bool(feedback.get("reviewed")),
+                    "score": (call.score or {}).get("overall"),
+                }
+            )
         return Response({"calls": items})
 
 
@@ -349,12 +386,14 @@ class TutorModelsView(APIView):
     """Models Mira may chat with (local Ollama ones that fit, or configured OpenRouter ids)."""
 
     def get(self, request):
-        return Response({
-            "provider": settings.LLM_PROVIDER,
-            "default": default_chat_model(),
-            "review_model": review_model(),
-            "models": chat_models(),
-        })
+        return Response(
+            {
+                "provider": settings.LLM_PROVIDER,
+                "default": default_chat_model(),
+                "review_model": review_model(),
+                "models": chat_models(),
+            }
+        )
 
 
 class TutorMemoryView(APIView):
@@ -362,24 +401,28 @@ class TutorMemoryView(APIView):
 
     def get(self, request):
         language = get_language(request.query_params.get("language"))
-        return Response({
-            "notes": [
-                {
-                    "conversation_id": call.id,
-                    "language": call.language,
-                    "completed_at": call.completed_at,
-                    "memory": call.memory,
-                }
-                for call in recent_notes(request.user)
-            ],
-            "weak_points": [
-                {"id": mistake.id, "original": mistake.original, "better": mistake.better}
-                for mistake in weak_points(request.user, language.code)
-            ],
-        })
+        return Response(
+            {
+                "notes": [
+                    {
+                        "conversation_id": call.id,
+                        "language": call.language,
+                        "completed_at": call.completed_at,
+                        "memory": call.memory,
+                    }
+                    for call in recent_notes(request.user)
+                ],
+                "weak_points": [
+                    {"id": mistake.id, "original": mistake.original, "better": mistake.better}
+                    for mistake in weak_points(request.user, language.code)
+                ],
+            }
+        )
 
     def delete(self, request):
-        forgotten = Conversation.objects.filter(user=request.user).exclude(memory="").update(memory="")
+        forgotten = (
+            Conversation.objects.filter(user=request.user).exclude(memory="").update(memory="")
+        )
         return Response({"forgotten": forgotten})
 
 

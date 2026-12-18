@@ -40,7 +40,9 @@ class LessonTests(APITestCase):
 
     def test_typographic_apostrophe_counts_as_correct(self):
         lesson = Lesson.objects.create(title="Corrige la phrase", language="fr", is_published=True)
-        exercise = Exercise.objects.create(lesson=lesson, prompt="Je suis 20 ans.", expected_answer="J'ai 20 ans.")
+        exercise = Exercise.objects.create(
+            lesson=lesson, prompt="Je suis 20 ans.", expected_answer="J'ai 20 ans."
+        )
         response = self.client.post(
             f"/api/lessons/{lesson.id}/answer/",
             {"exercise_id": exercise.id, "answer": "J’ai 20 ans"},
@@ -52,7 +54,9 @@ class LessonTests(APITestCase):
         call_command("seed_demo", stdout=StringIO())
         call_command("seed_demo", stdout=StringIO())
         for code in ("en", "fr"):
-            lessons = Lesson.objects.filter(language=code, description__startswith="Each sentence has one mistake")
+            lessons = Lesson.objects.filter(
+                language=code, description__startswith="Each sentence has one mistake"
+            )
             self.assertEqual(lessons.count(), 1)
             self.assertEqual(lessons.get().exercises.count(), 6)
 
@@ -62,4 +66,3 @@ class LessonTests(APITestCase):
         old.refresh_from_db()
         self.assertFalse(old.is_published)
         self.assertEqual(self.client.get("/api/lessons/?language=de").data, [])
-

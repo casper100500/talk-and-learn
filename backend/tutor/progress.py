@@ -1,6 +1,7 @@
 """The learner's overall results: finished video calls and sentence-correction answers."""
 
 from datetime import timedelta
+from typing import Any
 
 from django.utils import timezone
 from rest_framework.response import Response
@@ -43,7 +44,7 @@ def build_progress(user, language: str | None = None) -> dict:
         .values("id", "language", "completed_at", "score")
     )
     # Typed lesson answers and tap-to-answer practice count together as "practice".
-    attempts = [
+    attempts: list[dict[str, Any]] = [
         {
             "id": f"lesson-{item['id']}",
             "language": item["exercise__lesson__language"],
@@ -53,9 +54,16 @@ def build_progress(user, language: str | None = None) -> dict:
             "is_correct": item["is_correct"],
             "created_at": item["created_at"],
         }
-        for item in Attempt.objects.filter(user=user, exercise__lesson__language__in=offered).values(
-            "id", "answer", "is_correct", "created_at",
-            "exercise__prompt", "exercise__expected_answer", "exercise__lesson__language",
+        for item in Attempt.objects.filter(
+            user=user, exercise__lesson__language__in=offered
+        ).values(
+            "id",
+            "answer",
+            "is_correct",
+            "created_at",
+            "exercise__prompt",
+            "exercise__expected_answer",
+            "exercise__lesson__language",
         )
     ]
     attempts += [
@@ -69,12 +77,22 @@ def build_progress(user, language: str | None = None) -> dict:
             "created_at": item["created_at"],
         }
         for item in PracticeAttempt.objects.filter(user=user, language__in=offered).values(
-            "id", "language", "prompt", "answer", "expected", "is_correct", "created_at",
+            "id",
+            "language",
+            "prompt",
+            "answer",
+            "expected",
+            "is_correct",
+            "created_at",
         )
     ]
     attempts.sort(key=lambda item: item["created_at"], reverse=True)
-    mistakes = list(Mistake.objects.filter(user=user, language__in=offered).values("language", "times_correct"))
-    scores = [call["score"]["overall"] for call in calls if call["score"].get("overall") is not None]
+    mistakes = list(
+        Mistake.objects.filter(user=user, language__in=offered).values("language", "times_correct")
+    )
+    scores = [
+        call["score"]["overall"] for call in calls if call["score"].get("overall") is not None
+    ]
     correct = sum(1 for attempt in attempts if attempt["is_correct"])
 
     active_dates = {timezone.localdate(call["completed_at"]) for call in calls}
@@ -101,7 +119,9 @@ def build_progress(user, language: str | None = None) -> dict:
                 "sentences": len(language_attempts),
                 "accuracy": _percent(language_correct, len(language_attempts)),
                 "mistakes": len(language_mistakes),
-                "mastered": sum(1 for item in language_mistakes if item["times_correct"] >= MASTERED_AFTER),
+                "mastered": sum(
+                    1 for item in language_mistakes if item["times_correct"] >= MASTERED_AFTER
+                ),
             }
         )
 

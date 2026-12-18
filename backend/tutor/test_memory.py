@@ -23,7 +23,10 @@ class MemoryTests(APITestCase):
 
     def finished_call(self, language, memory, days_ago):
         return Conversation.objects.create(
-            user=self.user, language=language, memory=memory, completed_at=timezone.now() - timedelta(days=days_ago)
+            user=self.user,
+            language=language,
+            memory=memory,
+            completed_at=timezone.now() - timedelta(days=days_ago),
         )
 
     def test_briefing_has_recent_notes_and_weak_points(self):
@@ -31,11 +34,15 @@ class MemoryTests(APITestCase):
         self.finished_call("en", "Owns a Hyundai and a VW Transporter; sold a Renault.", 1)
         self.finished_call("fr", "", 0)  # no note: not included
         save_mistake(self.user, "fr", "Tu as passé ton journée ?", "Tu as passé ta journée ?")
-        save_mistake(self.user, "en", "She don't like coffee.", "She doesn't like coffee.")  # other language
+        save_mistake(
+            self.user, "en", "She don't like coffee.", "She doesn't like coffee."
+        )  # other language
 
         briefing = build_briefing(self.user, "fr")
 
-        self.assertLess(briefing.index("Hyundai"), briefing.index("Chérie FM"))  # newest first, any language
+        self.assertLess(
+            briefing.index("Hyundai"), briefing.index("Chérie FM")
+        )  # newest first, any language
         self.assertIn('"Tu as passé ton journée ?" should be "Tu as passé ta journée ?"', briefing)
         self.assertNotIn("coffee", briefing)
 
@@ -47,9 +54,13 @@ class MemoryTests(APITestCase):
     @patch("tutor.services.httpx.post")
     def test_mira_gets_the_briefing_but_not_her_own_current_call(self, post):
         self.finished_call("fr", "Loves fishing for pike.", 2)
-        current = Conversation.objects.create(user=self.user, language="fr", memory="should not appear")
+        current = Conversation.objects.create(
+            user=self.user, language="fr", memory="should not appear"
+        )
         ConversationTurn.objects.create(conversation=current, role="user", content="Salut !")
-        post.return_value.json.return_value = {"message": {"content": "Salut ! Tu es allé à la pêche ?"}}
+        post.return_value.json.return_value = {
+            "message": {"content": "Salut ! Tu es allé à la pêche ?"}
+        }
 
         OllamaTutor().reply(current)
 
@@ -58,7 +69,11 @@ class MemoryTests(APITestCase):
         self.assertNotIn("should not appear", system)
 
     @patch.object(TutorFinishView.tutor, "remember", return_value="Talked about radio shows.")
-    @patch.object(TutorFinishView.tutor, "feedback", return_value={"summary": "ok", "corrections": [], "reviewed": True})
+    @patch.object(
+        TutorFinishView.tutor,
+        "feedback",
+        return_value={"summary": "ok", "corrections": [], "reviewed": True},
+    )
     def test_finished_call_keeps_a_memory_note(self, _feedback, _remember):
         call = Conversation.objects.create(user=self.user, language="fr")
         complete_conversation(call, TutorFinishView.tutor)

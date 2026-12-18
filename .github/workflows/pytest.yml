@@ -1,0 +1,22 @@
+name: Run pytest
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  pytest:
+    name: Pytest
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker compose --profile tools build backend-test
+
+      - name: Run pytest
+        run: docker compose --profile tools run --rm backend-test

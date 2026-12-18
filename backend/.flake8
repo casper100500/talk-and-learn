@@ -1,0 +1,9 @@
+[flake8]
+# Black wraps code at 100; long prompt strings and comments may reach 120.
+max-line-length = 120
+extend-ignore = E203,W503
+exclude =
+    .git,
+    __pycache__,
+    .venv,
+    migrations

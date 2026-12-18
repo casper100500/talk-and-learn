@@ -50,7 +50,9 @@ class ModelRun(models.Model):
         FAREWELL = "farewell", "Farewell"
         OPENING = "opening", "Opening greeting"
 
-    conversation = models.ForeignKey(Conversation, related_name="model_runs", on_delete=models.CASCADE)
+    conversation = models.ForeignKey(
+        Conversation, related_name="model_runs", on_delete=models.CASCADE
+    )
     purpose = models.CharField(max_length=20, choices=Purpose.choices, default=Purpose.REPLY)
     provider = models.CharField(max_length=50, default="ollama")
     model = models.CharField(max_length=100)
@@ -63,7 +65,6 @@ class ModelRun(models.Model):
         ordering = ("-created_at",)
 
 
-
 class AiUsage(models.Model):
     """Requests sent to an online AI provider per day, shared by every learner of this PC."""
 
@@ -74,7 +75,9 @@ class AiUsage(models.Model):
     rate_limited = models.PositiveIntegerField(default=0)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=("day", "provider"), name="unique_ai_usage_per_day")]
+        constraints = [
+            models.UniqueConstraint(fields=("day", "provider"), name="unique_ai_usage_per_day")
+        ]
 
     def __str__(self) -> str:
         return f"{self.day} {self.provider}: {self.requests}"

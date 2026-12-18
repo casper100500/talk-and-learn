@@ -25,11 +25,21 @@ def review_model() -> str:
 
 
 def _openrouter_models() -> list[dict]:
-    names = [settings.OPENROUTER_MODEL] + [m for m in settings.OPENROUTER_CHAT_MODELS if m != settings.OPENROUTER_MODEL]
+    names = [settings.OPENROUTER_MODEL] + [
+        m for m in settings.OPENROUTER_CHAT_MODELS if m != settings.OPENROUTER_MODEL
+    ]
     return [
-        {"name": name, "size_gb": None, "parameters": "", "family": name.split("/")[0], "default": i == 0}
+        {
+            "name": name,
+            "size_gb": None,
+            "parameters": "",
+            "family": name.split("/")[0],
+            "default": i == 0,
+        }
         for i, name in enumerate(names)
     ]
+
+
 _cache: dict = {"at": 0.0, "models": None}
 
 
@@ -73,15 +83,25 @@ def chat_models() -> list[dict]:
         family = str(details.get("family", ""))
         if item.get("size", 0) > limit or not suits_live_chat(item["name"]):
             continue
-        models.append({
-            "name": item["name"],
-            "size_gb": round(item.get("size", 0) / 1024**3, 1),
-            "parameters": details.get("parameter_size", ""),
-            "family": family,
-            "default": item["name"] == settings.OLLAMA_MODEL,
-        })
+        models.append(
+            {
+                "name": item["name"],
+                "size_gb": round(item.get("size", 0) / 1024**3, 1),
+                "parameters": details.get("parameter_size", ""),
+                "family": family,
+                "default": item["name"] == settings.OLLAMA_MODEL,
+            }
+        )
     if not any(model["default"] for model in models):
-        models.append({"name": settings.OLLAMA_MODEL, "size_gb": None, "parameters": "", "family": "", "default": True})
+        models.append(
+            {
+                "name": settings.OLLAMA_MODEL,
+                "size_gb": None,
+                "parameters": "",
+                "family": "",
+                "default": True,
+            }
+        )
     models.sort(key=lambda model: (model["size_gb"] or 0, model["name"]))
     _cache.update(at=monotonic(), models=models)
     return models

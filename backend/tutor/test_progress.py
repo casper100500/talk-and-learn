@@ -20,15 +20,34 @@ class ProgressTests(APITestCase):
 
     def test_progress_counts_finished_calls_and_sentence_answers(self):
         now = timezone.now()
-        Conversation.objects.create(user=self.user, language="fr", completed_at=now, score={"overall": 80, "label": "Great job"})
-        Conversation.objects.create(user=self.user, language="fr", completed_at=now, score={"overall": 60, "label": "Good"})
-        Conversation.objects.create(user=self.user, language="en")  # left without a review: not counted
+        Conversation.objects.create(
+            user=self.user,
+            language="fr",
+            completed_at=now,
+            score={"overall": 80, "label": "Great job"},
+        )
+        Conversation.objects.create(
+            user=self.user, language="fr", completed_at=now, score={"overall": 60, "label": "Good"}
+        )
+        Conversation.objects.create(
+            user=self.user, language="en"
+        )  # left without a review: not counted
         # A call in a language that is no longer offered stays stored but is not shown.
-        Conversation.objects.create(user=self.user, language="de", completed_at=now, score={"overall": 10})
+        Conversation.objects.create(
+            user=self.user, language="de", completed_at=now, score={"overall": 10}
+        )
         lesson = Lesson.objects.create(title="Everyday mistakes", language="en", is_published=True)
-        exercise = Exercise.objects.create(lesson=lesson, prompt="She don't like coffee.", expected_answer="She doesn't like coffee.")
-        Attempt.objects.create(user=self.user, exercise=exercise, answer="She doesn't like coffee.", is_correct=True)
-        Attempt.objects.create(user=self.user, exercise=exercise, answer="She don't like coffee.", is_correct=False)
+        exercise = Exercise.objects.create(
+            lesson=lesson,
+            prompt="She don't like coffee.",
+            expected_answer="She doesn't like coffee.",
+        )
+        Attempt.objects.create(
+            user=self.user, exercise=exercise, answer="She doesn't like coffee.", is_correct=True
+        )
+        Attempt.objects.create(
+            user=self.user, exercise=exercise, answer="She don't like coffee.", is_correct=False
+        )
 
         response = self.client.get("/api/progress/")
 
@@ -47,7 +66,9 @@ class ProgressTests(APITestCase):
         self.assertEqual(sorted(by_code), ["en", "fr"])
 
     def test_finished_call_review_can_be_reopened(self):
-        call = Conversation.objects.create(user=self.user, completed_at=timezone.now(), feedback={"summary": "Nice."})
+        call = Conversation.objects.create(
+            user=self.user, completed_at=timezone.now(), feedback={"summary": "Nice."}
+        )
         response = self.client.get(f"/api/tutor/conversations/{call.id}/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["feedback"]["summary"], "Nice.")
@@ -71,8 +92,12 @@ class ProgressPerLanguageTests(APITestCase):
 
         user = get_user_model().objects.create_user("split@example.com", "StrongPass123!")
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")
-        Conversation.objects.create(user=user, language="fr", completed_at=timezone.now(), score={"overall": 80})
-        Conversation.objects.create(user=user, language="en", completed_at=timezone.now(), score={"overall": 60})
+        Conversation.objects.create(
+            user=user, language="fr", completed_at=timezone.now(), score={"overall": 80}
+        )
+        Conversation.objects.create(
+            user=user, language="en", completed_at=timezone.now(), score={"overall": 60}
+        )
         french = self.client.get("/api/progress/?language=fr").data
         self.assertEqual((french["calls"]["completed"], french["calls"]["average_score"]), (1, 80))
         self.assertEqual([item["code"] for item in french["languages"]], ["fr"])

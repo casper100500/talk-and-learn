@@ -5,7 +5,15 @@ from .models import Mistake, PracticeAttempt
 
 @admin.register(Mistake)
 class MistakeAdmin(admin.ModelAdmin):
-    list_display = ("original", "better", "language", "user", "times_practised", "times_correct", "created_at")
+    list_display = (
+        "original",
+        "better",
+        "language",
+        "user",
+        "times_practised",
+        "times_correct",
+        "created_at",
+    )
     list_filter = ("language",)
     search_fields = ("original", "better", "user__email")
 

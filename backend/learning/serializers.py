@@ -41,4 +41,3 @@ class AnswerSerializer(serializers.Serializer):
             answer=answer,
             is_correct=is_correct,
         )
-

@@ -1,4 +1,5 @@
 from unittest.mock import MagicMock, patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
@@ -19,7 +20,10 @@ OPENROUTER = dict(
 
 def completion(content):
     response = MagicMock()
-    response.json.return_value = {"model": "vendor/chat", "choices": [{"message": {"content": content}}]}
+    response.json.return_value = {
+        "model": "vendor/chat",
+        "choices": [{"message": {"content": content}}],
+    }
     return response
 
 
@@ -34,7 +38,10 @@ class OpenRouterTests(TestCase):
     def test_reply_goes_through_openrouter(self, post):
         reply = OllamaTutor().reply(self.conversation)
         self.assertTrue(reply.success)
-        self.assertEqual((reply.provider, reply.model, reply.content), ("openrouter", "vendor/chat", "Hi! How are you?"))
+        self.assertEqual(
+            (reply.provider, reply.model, reply.content),
+            ("openrouter", "vendor/chat", "Hi! How are you?"),
+        )
         url = post.call_args.args[0]
         self.assertEqual(url, "https://openrouter.test/api/v1/chat/completions")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
@@ -68,7 +75,9 @@ class OpenRouterTests(TestCase):
     @patch("tutor.services.httpx.post")
     def test_end_check_and_reply_are_asked_together(self, post):
         def openrouter(url, json, headers, timeout):
-            return completion('{"end": false}' if "response_format" in json else "Ça va bien, et toi ?")
+            return completion(
+                '{"end": false}' if "response_format" in json else "Ça va bien, et toi ?"
+            )
 
         post.side_effect = openrouter
         decision, reply = OllamaTutor().respond(self.conversation, "Ça va ?")

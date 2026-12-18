@@ -30,7 +30,6 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(self.client.post("/api/auth/development-session/").status_code, 404)
 
 
-
 class DeviceSessionTests(APITestCase):
     def test_a_new_phone_gets_its_own_account_from_a_name(self):
         response = self.client.post("/api/auth/device/", {"name": "  Anna "}, format="json")
@@ -43,13 +42,17 @@ class DeviceSessionTests(APITestCase):
         self.assertEqual(self.client.get("/api/auth/me/").data["first_name"], "Anna")
 
     def test_a_name_is_required(self):
-        self.assertEqual(self.client.post("/api/auth/device/", {"name": " "}, format="json").status_code, 400)
+        self.assertEqual(
+            self.client.post("/api/auth/device/", {"name": " "}, format="json").status_code, 400
+        )
 
     def test_the_first_learner_is_asked_for_a_name_once(self):
         from django.contrib.auth import get_user_model
         from rest_framework.authtoken.models import Token
 
-        user = get_user_model().objects.create_user("local-learner@talk-and-learn.test", None, first_name="Learner")
+        user = get_user_model().objects.create_user(
+            "local-learner@talk-and-learn.test", None, first_name="Learner"
+        )
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")
         self.assertTrue(self.client.get("/api/auth/me/").data["needs_name"])
         response = self.client.patch("/api/auth/me/", {"first_name": "Mykola"}, format="json")

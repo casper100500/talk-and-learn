@@ -18,11 +18,13 @@ class PracticeSessionView(APIView):
         if code not in LANGUAGES:
             return Response({"language": ["Unknown language."]}, status=status.HTTP_400_BAD_REQUEST)
         mistakes = Mistake.objects.filter(user=request.user, language=code)
-        return Response({
-            "language": get_language(code).code,
-            "mistakes_saved": mistakes.count(),
-            "exercises": build_session(request.user, code),
-        })
+        return Response(
+            {
+                "language": get_language(code).code,
+                "mistakes_saved": mistakes.count(),
+                "exercises": build_session(request.user, code),
+            }
+        )
 
 
 class AttemptSerializer(serializers.ModelSerializer):
@@ -31,7 +33,17 @@ class AttemptSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PracticeAttempt
-        fields = ("language", "kind", "source", "prompt", "answer", "expected", "is_correct", "mistake_id", "exercise_id")
+        fields = (
+            "language",
+            "kind",
+            "source",
+            "prompt",
+            "answer",
+            "expected",
+            "is_correct",
+            "mistake_id",
+            "exercise_id",
+        )
 
     def validate_language(self, value):
         if value not in LANGUAGES:
@@ -63,13 +75,17 @@ class PracticeAttemptView(APIView):
         exercise = None
         if exercise_id := data.pop("exercise_id", None):
             exercise = Exercise.objects.filter(id=exercise_id).first()
-        attempt = PracticeAttempt.objects.create(user=request.user, mistake=mistake, exercise=exercise, **data)
+        attempt = PracticeAttempt.objects.create(
+            user=request.user, mistake=mistake, exercise=exercise, **data
+        )
         if mistake:
             Mistake.objects.filter(id=mistake.id).update(
                 times_practised=F("times_practised") + 1,
                 times_correct=F("times_correct") + (1 if attempt.is_correct else 0),
             )
-        return Response({"id": attempt.id, "is_correct": attempt.is_correct}, status=status.HTTP_201_CREATED)
+        return Response(
+            {"id": attempt.id, "is_correct": attempt.is_correct}, status=status.HTTP_201_CREATED
+        )
 
 
 class QuizView(APIView):
@@ -81,7 +97,9 @@ class QuizView(APIView):
         code = request.data.get("language", "")
         kind = request.data.get("kind", "")
         if code not in LANGUAGES or kind not in ("choice", "build"):
-            return Response({"detail": "Unknown language or quiz kind."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"detail": "Unknown language or quiz kind."}, status=status.HTTP_400_BAD_REQUEST
+            )
         try:
             return Response(make_quiz(request.user, code, kind))
         except ValueError as error:

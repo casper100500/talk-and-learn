@@ -41,4 +41,3 @@ class Attempt(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
-

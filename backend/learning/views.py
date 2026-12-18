@@ -49,4 +49,3 @@ class LessonViewSet(ReadOnlyModelViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
-

@@ -54,18 +54,27 @@ class MeView(APIView):
         if "first_name" in data:
             name = str(data.get("first_name") or "").strip()[:NAME_MAX]
             if not name:
-                return Response({"first_name": ["Enter your name."]}, status=status.HTTP_400_BAD_REQUEST)
+                return Response(
+                    {"first_name": ["Enter your name."]}, status=status.HTTP_400_BAD_REQUEST
+                )
             user.first_name = name
             fields.append("first_name")
         if "levels" in data:
             levels = data.get("levels")
-            if not isinstance(levels, dict) or any(value not in LEVELS for value in levels.values()):
-                return Response({"levels": [f"Use one of {', '.join(LEVELS)}."]}, status=status.HTTP_400_BAD_REQUEST)
+            if not isinstance(levels, dict) or any(
+                value not in LEVELS for value in levels.values()
+            ):
+                return Response(
+                    {"levels": [f"Use one of {', '.join(LEVELS)}."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             user.levels = {**user.levels, **{str(k)[:5]: v for k, v in levels.items()}}
             fields.append("levels")
         if "native_language" in data:
             if data.get("native_language") not in NATIVE_LANGUAGES:
-                return Response({"native_language": ["Unknown language."]}, status=status.HTTP_400_BAD_REQUEST)
+                return Response(
+                    {"native_language": ["Unknown language."]}, status=status.HTTP_400_BAD_REQUEST
+                )
             user.native_language = data["native_language"]
             fields.append("native_language")
         if fields:
@@ -94,4 +103,6 @@ class DeviceSessionView(APIView):
             f"phone-{secrets.token_hex(8)}@talk-and-learn.test", None, first_name=name
         )
         token = Token.objects.create(user=user)
-        return Response({"token": token.key, "user": UserSerializer(user).data}, status=status.HTTP_201_CREATED)
+        return Response(
+            {"token": token.key, "user": UserSerializer(user).data}, status=status.HTTP_201_CREATED
+        )

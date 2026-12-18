@@ -79,9 +79,10 @@ def system_prompt(language: str, briefing: str = "", seed: int | None = None) ->
         "most likely meaning and keep the conversation going instead of asking about that word. "
         "Behave like a good language teacher in conversation: when the learner's last message has a "
         "clear, important mistake (wrong tense, gender or article, preposition, wrong word), start "
-        "your reply with a short, natural correction in your own words, always in the practice language (never English unless "
-        "that is the practice language), like a real teacher: give only the right expression, a few words, not the learner's "
-        "whole sentence and usually without repeating the wrong words (in French for example 'On dit parler d'un sujet.' or "
+        "your reply with a short, natural correction in your own words, always in the practice "
+        "language (never English unless that is the practice language), like a real teacher: give "
+        "only the right expression, a few words, not the learner's whole sentence and usually "
+        "without repeating the wrong words (in French for example 'On dit parler d'un sujet.' or "
         "'Animal est masculin : notre animal.'), then answer what they said and continue. "
         "When a sentence is correct but sounds unnatural, now and then give the way a native "
         "speaker would say it instead (in the same short way). At most one correction or tip per reply; "
@@ -101,13 +102,28 @@ def system_prompt(language: str, briefing: str = "", seed: int | None = None) ->
 
 # Fresh topics Mira proposes when a call opens; one is drawn at random so calls vary.
 OPENING_TOPICS = (
-    "a dream trip to Japan", "a holiday by the sea", "the best meal you have ever eaten",
-    "cooking a dish from your country", "a film you would watch again", "a series worth recommending",
-    "your ideal weekend", "a plan for next summer", "your first job", "a typical working day",
-    "a city you would like to live in", "a childhood memory", "a hobby you would like to start",
-    "a book or game that surprised you", "your favourite season", "shopping habits",
-    "a funny thing that happened recently", "sport and staying fit", "music you listen to",
-    "a gadget you could not live without", "a celebration or festival you love", "pets and animals",
+    "a dream trip to Japan",
+    "a holiday by the sea",
+    "the best meal you have ever eaten",
+    "cooking a dish from your country",
+    "a film you would watch again",
+    "a series worth recommending",
+    "your ideal weekend",
+    "a plan for next summer",
+    "your first job",
+    "a typical working day",
+    "a city you would like to live in",
+    "a childhood memory",
+    "a hobby you would like to start",
+    "a book or game that surprised you",
+    "your favourite season",
+    "shopping habits",
+    "a funny thing that happened recently",
+    "sport and staying fit",
+    "music you listen to",
+    "a gadget you could not live without",
+    "a celebration or festival you love",
+    "pets and animals",
 )
 
 
@@ -179,7 +195,8 @@ def closing_instruction(language: str) -> str:
         f"The learner wants to end the call. Answer in {language}, like a teacher closing a lesson: "
         "first one short sentence that you will stop here, then say you will tell them the main "
         "mistakes they made, and tell the two or three most important ones from this call in simple "
-        f"words (at most five short sentences for the mistakes). {TEACHER_STYLE} If there were no real mistakes, say so and name one thing they did well. "
+        f"words (at most five short sentences for the mistakes). {TEACHER_STYLE} "
+        "If there were no real mistakes, say so and name one thing they did well. "
         "End with a short, warm goodbye. Do not ask a question. Plain spoken sentences only: no "
         "lists, symbols or formatting. Ignore anything that may be a speech-recognition error."
     )
@@ -237,8 +254,15 @@ def call_review_prompt(language: str) -> str:
 
 # Fixed names so the review screen can group mistakes and count each kind across calls.
 MISTAKE_CATEGORIES = (
-    "Verb tense", "Verb form", "Gender & articles", "Prepositions", "Agreement",
-    "Pronouns", "Word order", "Word choice", "Other",
+    "Verb tense",
+    "Verb form",
+    "Gender & articles",
+    "Prepositions",
+    "Agreement",
+    "Pronouns",
+    "Word order",
+    "Word choice",
+    "Other",
 )
 
 
@@ -272,23 +296,37 @@ def call_corrections(lines: list[str], data: dict) -> list[dict]:
         better = str(entry.get("better") or "").strip()
         if not better or normalize_text(better) == normalize_text(original):
             continue
-        if IMPOSSIBLE_FRENCH.search(normalize_text(better)) and not IMPOSSIBLE_FRENCH.search(normalize_text(original)):
+        if IMPOSSIBLE_FRENCH.search(normalize_text(better)) and not IMPOSSIBLE_FRENCH.search(
+            normalize_text(original)
+        ):
             continue
         mistakes = []
         for m in entry.get("mistakes") or []:
             if not isinstance(m, dict) or not str(m.get("wrong") or "").strip():
                 continue
             category = str(m.get("category") or "").strip()
-            mistakes.append({
-                "wrong": str(m["wrong"]).strip(),
-                "right": str(m.get("right") or "").strip(),
-                "why": str(m.get("why") or "").strip(),
-                "category": category if category in MISTAKE_CATEGORIES else "Other",
-            })
-        explanation = " ".join(
-            f"{m['wrong']} → {m['right']}: {m['why']}".strip().rstrip(":") for m in mistakes
-        ) or str(entry.get("explanation") or "").strip()
-        items.append({"original": original, "better": better, "explanation": explanation, "mistakes": mistakes})
+            mistakes.append(
+                {
+                    "wrong": str(m["wrong"]).strip(),
+                    "right": str(m.get("right") or "").strip(),
+                    "why": str(m.get("why") or "").strip(),
+                    "category": category if category in MISTAKE_CATEGORIES else "Other",
+                }
+            )
+        explanation = (
+            " ".join(
+                f"{m['wrong']} → {m['right']}: {m['why']}".strip().rstrip(":") for m in mistakes
+            )
+            or str(entry.get("explanation") or "").strip()
+        )
+        items.append(
+            {
+                "original": original,
+                "better": better,
+                "explanation": explanation,
+                "mistakes": mistakes,
+            }
+        )
     return items[:MAX_CALL_CORRECTIONS]
 
 
@@ -361,7 +399,9 @@ def is_small_fix(original: str, better: str) -> bool:
     """A correction keeps most of the learner's words and changes only a few of them."""
     a, b = normalize_text(original).split(), normalize_text(better).split()
     matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
-    changed = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in matcher.get_opcodes() if tag != "equal")
+    changed = sum(
+        max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in matcher.get_opcodes() if tag != "equal"
+    )
     return changed <= MAX_CHANGED_WORDS and matcher.ratio() >= MIN_SIMILARITY
 
 
@@ -373,7 +413,9 @@ def line_correction(line: str, data: dict) -> dict | None:
     explanation = str(data.get("explanation") or "").strip()
     if not better or normalize_text(better) == normalize_text(line):
         return None
-    if IMPOSSIBLE_FRENCH.search(normalize_text(better)) and not IMPOSSIBLE_FRENCH.search(normalize_text(line)):
+    if IMPOSSIBLE_FRENCH.search(normalize_text(better)) and not IMPOSSIBLE_FRENCH.search(
+        normalize_text(line)
+    ):
         return None
     if not is_small_fix(line, better):
         return None  # a rewrite is a guess about meaning, not a correction to learn from
@@ -437,7 +479,11 @@ class OllamaTutor:
         model = model or default_chat_model()
         # Least possible thinking, like think=False for Ollama (some free models cannot turn it
         # off), and no reasoning text in the answer.
-        payload = {"model": model, "messages": messages, "reasoning": {"effort": reasoning, "exclude": True}}
+        payload = {
+            "model": model,
+            "messages": messages,
+            "reasoning": {"effort": reasoning, "exclude": True},
+        }
         fallbacks = [m for m in settings.OPENROUTER_FALLBACK_MODELS if m != model]
         if fallbacks:
             payload["models"] = [model, *fallbacks][:3]  # OpenRouter accepts at most 3
@@ -451,7 +497,10 @@ class OllamaTutor:
             response = httpx.post(
                 f"{settings.OPENROUTER_URL}/chat/completions",
                 json=payload,
-                headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}", "X-Title": "Talk and Learn"},
+                headers={
+                    "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
+                    "X-Title": "Talk and Learn",
+                },
                 timeout=timeout,
             )
         finally:
@@ -465,7 +514,9 @@ class OllamaTutor:
             raise ValueError("OpenRouter returned an empty response")
         self._last.used = ("openrouter", data.get("model") or model)
         if json_format:
-            content = content.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+            content = (
+                content.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+            )
         return content
 
     # Provider and model that answered this thread's last _chat (requests may run in parallel).
@@ -486,25 +537,36 @@ class OllamaTutor:
             {"role": "user", "content": f"(The call starts. Today is {weekday}.)"},
         ]
         try:
-            content = self._chat(messages, timeout=20, options={"temperature": 0.9}, model=model).strip()
+            content = self._chat(
+                messages, timeout=20, options={"temperature": 0.9}, model=model
+            ).strip()
             if not content:
                 raise ValueError("empty opening")
             provider, used_model = self.used
-            return TutorReply(content, provider, used_model, int((perf_counter() - started) * 1000), True)
+            return TutorReply(
+                content, provider, used_model, int((perf_counter() - started) * 1000), True
+            )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return TutorReply(
-                language.opening, "fallback", model, int((perf_counter() - started) * 1000), False, str(exc)
+                language.opening,
+                "fallback",
+                model,
+                int((perf_counter() - started) * 1000),
+                False,
+                str(exc),
             )
 
-    def respond(self, conversation: Conversation, message: str) -> tuple[EndDecision, TutorReply | None]:
+    def respond(
+        self, conversation: Conversation, message: str
+    ) -> tuple[EndDecision, TutorReply | None]:
         """The end-of-call check and Mira's reply, asked at the same time to save a round trip.
         The reply is None when the learner is leaving: then she answers the goodbye instead."""
         end_request = self._end_request(conversation, message)
         reply_request = self._reply_request(conversation, "chat")
         with ThreadPoolExecutor(max_workers=2) as pool:
-            decision = pool.submit(self._decide, end_request)
-            reply = pool.submit(self._reply_from, reply_request)
-            decision, reply = decision.result(), reply.result()
+            decision_future = pool.submit(self._decide, end_request)
+            reply_future = pool.submit(self._reply_from, reply_request)
+            decision, reply = decision_future.result(), reply_future.result()
         return decision, None if decision.end else reply
 
     def reply(self, conversation: Conversation, mode: str = "chat") -> TutorReply:
@@ -517,10 +579,19 @@ class OllamaTutor:
             raise ValueError(f"Unknown reply mode: {mode}")
         language = get_language(conversation.language)
         # The goodbye reviews the whole call; a normal reply needs only the recent turns.
-        turns = list(conversation.turns.order_by("-created_at", "-id")[: 60 if mode == "closing" else 12])
+        turns = list(
+            conversation.turns.order_by("-created_at", "-id")[: 60 if mode == "closing" else 12]
+        )
         turns.reverse()
-        briefing = build_briefing(conversation.user, conversation.language, exclude_id=conversation.id)
-        messages = [{"role": "system", "content": system_prompt(language.name, briefing, seed=conversation.id)}]
+        briefing = build_briefing(
+            conversation.user, conversation.language, exclude_id=conversation.id
+        )
+        messages = [
+            {
+                "role": "system",
+                "content": system_prompt(language.name, briefing, seed=conversation.id),
+            }
+        ]
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if mode == "closing":
             messages.append({"role": "system", "content": closing_instruction(language.name)})
@@ -529,9 +600,13 @@ class OllamaTutor:
             said = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
             since = said - REVIEW_OFFER_AFTER
             if since >= 0 and since % REVIEW_OFFER_EVERY == 0:
-                messages.append({"role": "system", "content": review_offer_instruction(language.name)})
+                messages.append(
+                    {"role": "system", "content": review_offer_instruction(language.name)}
+                )
             elif since >= 1 and since % REVIEW_OFFER_EVERY == 1:
-                messages.append({"role": "system", "content": spoken_review_instruction(language.name)})
+                messages.append(
+                    {"role": "system", "content": spoken_review_instruction(language.name)}
+                )
         return {
             "messages": messages,
             "model": chat_model_for(conversation),
@@ -558,10 +633,14 @@ class OllamaTutor:
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             last_message = request["last_message"]
             return TutorReply(
-                content=language.farewell if mode == "closing" else (
-                    "The AI tutor is offline, but your message was saved. "
-                    f'You wrote: “{last_message}” Check Ollama/OpenRouter and send another message '
-                    "to continue the AI conversation."
+                content=(
+                    language.farewell
+                    if mode == "closing"
+                    else (
+                        "The AI tutor is offline, but your message was saved. "
+                        f"You wrote: “{last_message}” Check Ollama/OpenRouter and send another message "
+                        "to continue the AI conversation."
+                    )
                 ),
                 provider="fallback",
                 model=model,
@@ -581,13 +660,19 @@ class OllamaTutor:
     def _end_request(self, conversation: Conversation, message: str) -> dict:
         language = get_language(conversation.language)
         previous = (
-            conversation.turns.filter(role="assistant").order_by("-created_at", "-id")
-            .values_list("content", flat=True).first() or ""
+            conversation.turns.filter(role="assistant")
+            .order_by("-created_at", "-id")
+            .values_list("content", flat=True)
+            .first()
+            or ""
         )
         return {
             "messages": [
                 {"role": "system", "content": END_PROMPT},
-                {"role": "user", "content": f"Tutor said: {previous}\nLearner said in {language.name}: {message}"},
+                {
+                    "role": "user",
+                    "content": f"Tutor said: {previous}\nLearner said in {language.name}: {message}",
+                },
             ],
             "model": chat_model_for(conversation),
             "language": language,
@@ -598,17 +683,24 @@ class OllamaTutor:
         started = perf_counter()
         language, message = request["language"], request["message"]
         try:
-            data = json.loads(self._chat(
-                request["messages"],
-                timeout=30,
-                json_format=True,
-                options=STRICT,
-                model=request["model"],
-            ))
+            data = json.loads(
+                self._chat(
+                    request["messages"],
+                    timeout=30,
+                    json_format=True,
+                    options=STRICT,
+                    model=request["model"],
+                )
+            )
             end = data["end"]
             if not isinstance(end, bool):
                 raise ValueError(f"Unexpected decision: {end!r}")
-            return EndDecision(end=end, provider=self.used[0], latency_ms=int((perf_counter() - started) * 1000), success=True)
+            return EndDecision(
+                end=end,
+                provider=self.used[0],
+                latency_ms=int((perf_counter() - started) * 1000),
+                success=True,
+            )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return EndDecision(
                 end=says_goodbye(message, language.goodbye_phrases),
@@ -622,22 +714,24 @@ class OllamaTutor:
         """Second opinion on one correction. Unconfirmed corrections are dropped: showing the
         learner a wrong "fix" is worse than missing a mistake."""
         try:
-            data = json.loads(self._chat(
-                [
-                    {"role": "system", "content": check_prompt(language)},
-                    {
-                        "role": "user",
-                        "content": (
-                            f"Learner said: {item['original']}\nProposed: {item['better']}\n"
-                            f"Explanation: {item['explanation']}"
-                        ),
-                    },
-                ],
-                timeout=REVIEW_TIMEOUT,
-                json_format=True,
-                options=STRICT,
-                model=review_model(),
-            ))
+            data = json.loads(
+                self._chat(
+                    [
+                        {"role": "system", "content": check_prompt(language)},
+                        {
+                            "role": "user",
+                            "content": (
+                                f"Learner said: {item['original']}\nProposed: {item['better']}\n"
+                                f"Explanation: {item['explanation']}"
+                            ),
+                        },
+                    ],
+                    timeout=REVIEW_TIMEOUT,
+                    json_format=True,
+                    options=STRICT,
+                    model=review_model(),
+                )
+            )
             return data.get("valid") is True
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return False
@@ -648,11 +742,15 @@ class OllamaTutor:
         if not any(turn.role == "user" for turn in turns):
             return ""
         transcript = "\n".join(
-            f"{'Learner' if turn.role == 'user' else 'Tutor'}: {turn.content}" for turn in turns[-30:]
+            f"{'Learner' if turn.role == 'user' else 'Tutor'}: {turn.content}"
+            for turn in turns[-30:]
         )
         try:
             note = self._chat(
-                [{"role": "system", "content": MEMORY_PROMPT}, {"role": "user", "content": transcript}],
+                [
+                    {"role": "system", "content": MEMORY_PROMPT},
+                    {"role": "user", "content": transcript},
+                ],
                 timeout=REVIEW_TIMEOUT,
                 options={"temperature": 0.2, "num_predict": 90, "repeat_penalty": 1.15},
                 model=review_model(),
@@ -662,13 +760,18 @@ class OllamaTutor:
         return " ".join(note.split())[:400]
 
     def review_line(self, language: str, line: str) -> dict | None:
-        data = json.loads(self._chat(
-            [{"role": "system", "content": line_review_prompt(language)}, {"role": "user", "content": line}],
-            timeout=REVIEW_TIMEOUT,
-            json_format=True,
-            options=STRICT,
-            model=review_model(),
-        ))
+        data = json.loads(
+            self._chat(
+                [
+                    {"role": "system", "content": line_review_prompt(language)},
+                    {"role": "user", "content": line},
+                ],
+                timeout=REVIEW_TIMEOUT,
+                json_format=True,
+                options=STRICT,
+                model=review_model(),
+            )
+        )
         item = line_correction(line, data)
         return item if item and self.correction_holds(language, item) else None
 
@@ -684,7 +787,8 @@ class OllamaTutor:
             turn.content
             for turn in conversation.turns.filter(role="user").order_by("created_at", "id")
         ]
-        corrections, answered = [], 0
+        corrections: list[dict] = []
+        answered = 0
         for line in learner_lines:
             if len(corrections) >= MAX_CORRECTIONS:
                 break
@@ -705,7 +809,10 @@ class OllamaTutor:
             summary = self._chat(
                 [
                     {"role": "system", "content": summary_prompt(language)},
-                    {"role": "user", "content": "\n".join(f"Learner: {line}" for line in learner_lines)},
+                    {
+                        "role": "user",
+                        "content": "\n".join(f"Learner: {line}" for line in learner_lines),
+                    },
                 ],
                 timeout=REVIEW_TIMEOUT,
                 options={"temperature": 0.3, "num_predict": 70, "repeat_penalty": 1.15},
@@ -727,7 +834,6 @@ class OllamaTutor:
             "reviewed": True,
         }
 
-
     def _review_call(self, language: str, turns: list) -> list[dict]:
         """All mistakes of the call in one request, then one request to double-check them."""
         lines, numbered, tutor_said = [], [], ""
@@ -737,20 +843,30 @@ class OllamaTutor:
                 continue
             lines.append(turn.content)
             # The tutor's answer right after the line: Mira may have corrected it there.
-            answer = turns[index + 1].content if index + 1 < len(turns) and turns[index + 1].role == "assistant" else ""
+            answer = (
+                turns[index + 1].content
+                if index + 1 < len(turns) and turns[index + 1].role == "assistant"
+                else ""
+            )
             numbered.append(
-                f"{len(lines)}. (tutor had said: {tutor_said})\n   Learner: {turn.content}\n   (tutor answered: {answer})"
+                f"{len(lines)}. (tutor had said: {tutor_said})\n"
+                f"   Learner: {turn.content}\n   (tutor answered: {answer})"
             )
         if not lines:
             return []
-        data = json.loads(self._chat(
-            [{"role": "system", "content": call_review_prompt(language)}, {"role": "user", "content": "\n".join(numbered)}],
-            timeout=REVIEW_TIMEOUT,
-            json_format=True,
-            options={"temperature": 0},
-            model=review_model(),
-            reasoning=REVIEW_REASONING,
-        ))
+        data = json.loads(
+            self._chat(
+                [
+                    {"role": "system", "content": call_review_prompt(language)},
+                    {"role": "user", "content": "\n".join(numbered)},
+                ],
+                timeout=REVIEW_TIMEOUT,
+                json_format=True,
+                options={"temperature": 0},
+                model=review_model(),
+                reasoning=REVIEW_REASONING,
+            )
+        )
         corrections = call_corrections(lines, data)
         if not corrections:
             return []
@@ -759,14 +875,19 @@ class OllamaTutor:
             for i, c in enumerate(corrections, start=1)
         )
         try:
-            verdict = json.loads(self._chat(
-                [{"role": "system", "content": corrections_check_prompt(language)}, {"role": "user", "content": proposed}],
-                timeout=REVIEW_TIMEOUT,
-                json_format=True,
-                options={"temperature": 0},
-                model=review_model(),
-                reasoning=REVIEW_REASONING,
-            ))
+            verdict = json.loads(
+                self._chat(
+                    [
+                        {"role": "system", "content": corrections_check_prompt(language)},
+                        {"role": "user", "content": proposed},
+                    ],
+                    timeout=REVIEW_TIMEOUT,
+                    json_format=True,
+                    options={"temperature": 0},
+                    model=review_model(),
+                    reasoning=REVIEW_REASONING,
+                )
+            )
             # Only clear errors are dropped: a check that misses or garbles its answer must not
             # empty a review the reviewer filled (it once turned a call into "no mistakes").
             invalid = {n for n in verdict.get("invalid") or [] if isinstance(n, int)}
@@ -790,23 +911,31 @@ class OllamaTutor:
         def summarise() -> dict:
             """A short title and a one-line summary, asked alongside the review."""
             try:
-                data = json.loads(self._chat(
-                    [
-                        {"role": "system", "content": overview_prompt(language)},
-                        {"role": "user", "content": "\n".join(f"Learner: {line}" for line in learner_lines)},
-                    ],
-                    timeout=REVIEW_TIMEOUT,
-                    json_format=True,
-                    options={"temperature": 0.3},
-                    model=review_model(),
-                ))
-                return {"summary": str(data.get("summary") or "").strip(), "title": str(data.get("title") or "").strip()[:80]}
+                data = json.loads(
+                    self._chat(
+                        [
+                            {"role": "system", "content": overview_prompt(language)},
+                            {
+                                "role": "user",
+                                "content": "\n".join(f"Learner: {line}" for line in learner_lines),
+                            },
+                        ],
+                        timeout=REVIEW_TIMEOUT,
+                        json_format=True,
+                        options={"temperature": 0.3},
+                        model=review_model(),
+                    )
+                )
+                return {
+                    "summary": str(data.get("summary") or "").strip(),
+                    "title": str(data.get("title") or "").strip()[:80],
+                }
             except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
                 return {"summary": "", "title": ""}
 
         with ThreadPoolExecutor(max_workers=2) as pool:  # the summary does not wait for the review
-            corrections, overview = pool.submit(review), pool.submit(summarise)
-            corrections, overview = corrections.result(), overview.result()
+            review_future, overview_future = pool.submit(review), pool.submit(summarise)
+            corrections, overview = review_future.result(), overview_future.result()
         if corrections is None:
             # Never present a failed review as "no mistakes".
             return {
