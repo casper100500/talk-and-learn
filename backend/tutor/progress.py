@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Any
 
 from django.utils import timezone
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -12,6 +13,7 @@ from practice.models import MASTERED_AFTER, Mistake, PracticeAttempt
 
 from .languages import LANGUAGES
 from .models import Conversation
+from .serializers import ProgressSerializer
 
 RECENT_LIMIT = 10
 
@@ -157,5 +159,12 @@ def build_progress(user, language: str | None = None) -> dict:
 
 
 class ProgressView(APIView):
+    @extend_schema(
+        summary="The learner's results: calls, practice, streak",
+        parameters=[
+            OpenApiParameter("language", str, description="Count one language only (optional).")
+        ],
+        responses={200: ProgressSerializer},
+    )
     def get(self, request):
         return Response(build_progress(request.user, request.query_params.get("language")))

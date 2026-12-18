@@ -19,6 +19,7 @@ lint:
 	$(BACKEND) isort --check-only .
 	$(BACKEND) flake8 .
 	$(BACKEND) mypy .
+	$(BACKEND) python manage.py spectacular --validate --fail-on-warn --file /dev/null
 
 format:
 	$(BACKEND) isort .

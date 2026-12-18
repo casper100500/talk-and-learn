@@ -1,5 +1,6 @@
 from django.db.models import F
-from rest_framework import serializers, status
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
+from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -7,12 +8,29 @@ from learning.models import Exercise
 from tutor.languages import LANGUAGES, get_language
 
 from .models import Mistake, PracticeAttempt
+from .serializers import (
+    AttemptResultSerializer,
+    AttemptSerializer,
+    BuildQuizSerializer,
+    ChoiceQuizSerializer,
+    PracticeSessionSerializer,
+    QuizRequestSerializer,
+)
 from .services import build_session
 
 
 class PracticeSessionView(APIView):
     """GET ?language=fr -> a mixed set of tap-to-answer exercises built from the learner's mistakes."""
 
+    @extend_schema(
+        summary="Exercises built from the learner's own mistakes",
+        parameters=[
+            OpenApiParameter(
+                "language", str, required=True, description='Language code, for example "fr".'
+            )
+        ],
+        responses={200: PracticeSessionSerializer},
+    )
     def get(self, request):
         code = request.query_params.get("language", "")
         if code not in LANGUAGES:
@@ -27,36 +45,15 @@ class PracticeSessionView(APIView):
         )
 
 
-class AttemptSerializer(serializers.ModelSerializer):
-    mistake_id = serializers.IntegerField(required=False, allow_null=True)
-    exercise_id = serializers.IntegerField(required=False, allow_null=True)
-
-    class Meta:
-        model = PracticeAttempt
-        fields = (
-            "language",
-            "kind",
-            "source",
-            "prompt",
-            "answer",
-            "expected",
-            "is_correct",
-            "mistake_id",
-            "exercise_id",
-        )
-
-    def validate_language(self, value):
-        if value not in LANGUAGES:
-            raise serializers.ValidationError("Unknown language.")
-        return value
-
-
 class MistakeView(APIView):
     """DELETE: the learner reports a correction as wrong; it is removed and never practised again.
 
     The call's stored review is left as it was; its attempts keep their answers.
     """
 
+    @extend_schema(
+        summary="Report a correction as wrong and remove it", responses={204: None, 404: None}
+    )
     def delete(self, request, mistake_id):
         deleted, _ = Mistake.objects.filter(id=mistake_id, user=request.user).delete()
         return Response(status=status.HTTP_204_NO_CONTENT if deleted else status.HTTP_404_NOT_FOUND)
@@ -65,6 +62,11 @@ class MistakeView(APIView):
 class PracticeAttemptView(APIView):
     """Record one answer; a mistake answered correctly often enough counts as mastered."""
 
+    @extend_schema(
+        summary="Save one practice answer",
+        request=AttemptSerializer,
+        responses={201: AttemptResultSerializer},
+    )
     def post(self, request):
         serializer = AttemptSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -91,6 +93,17 @@ class PracticeAttemptView(APIView):
 class QuizView(APIView):
     """POST {language, kind: choice|build} -> an AI-written quiz on the learner's mistakes and level."""
 
+    @extend_schema(
+        summary="Ask the LLM to write a quiz for this learner",
+        request=QuizRequestSerializer,
+        responses={
+            200: PolymorphicProxySerializer(
+                component_name="Quiz",
+                serializers={"choice": ChoiceQuizSerializer, "build": BuildQuizSerializer},
+                resource_type_field_name="kind",
+            )
+        },
+    )
     def post(self, request):
         from .quizzes import make_quiz
 

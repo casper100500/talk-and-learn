@@ -5,6 +5,8 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -18,14 +20,29 @@ from .memory import recent_notes, weak_points
 from .models import Conversation, ConversationTurn, ModelRun
 from .scoring import score_conversation
 from .serializers import (
+    AiUsageSerializer,
+    CallListSerializer,
+    CallStartResponseSerializer,
+    ChatModelsSerializer,
+    DetailSerializer,
+    ForgottenSerializer,
+    MemorySerializer,
+    ReviewSerializer,
+    TranscriptSerializer,
+    TurnResponseSerializer,
     TutorCallStartSerializer,
     TutorMessageSerializer,
     TutorSpeechSerializer,
     TutorTranscribeSerializer,
     TutorVoiceSerializer,
+    VoiceTurnResponseSerializer,
 )
 from .services import Tutor, chat_model_for
 from .speech import SpeechSynthesizer, WhisperTranscriber
+
+LANGUAGE_PARAMETER = OpenApiParameter(
+    "language", str, description='Language code, for example "fr". English by default.'
+)
 
 
 def get_or_create_conversation(user, data, opening=None):
@@ -60,6 +77,11 @@ class TutorCallStartView(APIView):
 
     tutor = Tutor()
 
+    @extend_schema(
+        summary="Start a call: Mira greets the learner",
+        request=TutorCallStartSerializer,
+        responses={201: CallStartResponseSerializer},
+    )
     def post(self, request):
         serializer = TutorCallStartSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -180,6 +202,11 @@ def add_tutor_turn(conversation, message, tutor, defer_review=False):
 class TutorMessageView(APIView):
     tutor = Tutor()
 
+    @extend_schema(
+        summary="Send the learner's line as text and get Mira's reply",
+        request=TutorMessageSerializer,
+        responses={201: TurnResponseSerializer, 409: DetailSerializer},
+    )
     def post(self, request):
         serializer = TutorMessageSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -202,6 +229,11 @@ class TutorTranscribeView(APIView):
 
     transcriber = WhisperTranscriber()
 
+    @extend_schema(
+        summary="Turn a recorded answer into text",
+        request={"multipart/form-data": TutorTranscribeSerializer},
+        responses={200: TranscriptSerializer, 422: DetailSerializer, 503: DetailSerializer},
+    )
     def post(self, request):
         serializer = TutorTranscribeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -235,6 +267,15 @@ class TutorVoiceView(APIView):
     tutor = Tutor()
     transcriber = WhisperTranscriber()
 
+    @extend_schema(
+        summary="Send a recorded answer and get Mira's reply",
+        request={"multipart/form-data": TutorVoiceSerializer},
+        responses={
+            201: VoiceTurnResponseSerializer,
+            409: DetailSerializer,
+            503: DetailSerializer,
+        },
+    )
     def post(self, request):
         serializer = TutorVoiceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -276,6 +317,9 @@ class TutorFinishView(APIView):
 
     tutor = Tutor()
 
+    @extend_schema(
+        summary="End a call and get its review", request=None, responses={200: ReviewSerializer}
+    )
     def post(self, request, conversation_id):
         conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
         complete_conversation(conversation, self.tutor)
@@ -312,6 +356,9 @@ def openrouter_free_tier() -> bool | None:
 class AiUsageView(APIView):
     """Today's online AI requests (all learners of this PC share the key) and the daily limit."""
 
+    @extend_schema(
+        summary="Today's LLM requests and the daily limit", responses={200: AiUsageSerializer}
+    )
     def get(self, request):
         from .chat_models import uses_openrouter
         from .models import AiUsage
@@ -341,6 +388,12 @@ RECENT_CALLS = 30
 class TutorCallListView(APIView):
     """Recent finished calls in one language, newest first, for the video call menu."""
 
+    @extend_schema(
+        operation_id="api_tutor_conversations_list",
+        summary="Recent finished calls",
+        parameters=[LANGUAGE_PARAMETER],
+        responses={200: CallListSerializer},
+    )
     def get(self, request):
         language = get_language(request.query_params.get("language")).code
         calls = Conversation.objects.filter(
@@ -376,6 +429,7 @@ class TutorCallListView(APIView):
 class TutorConversationView(APIView):
     """Reopen the review of a finished call from the progress dashboard."""
 
+    @extend_schema(summary="The review of a finished call", responses={200: ReviewSerializer})
     def get(self, request, conversation_id):
         conversation = get_object_or_404(
             Conversation, id=conversation_id, user=request.user, completed_at__isnull=False
@@ -386,6 +440,7 @@ class TutorConversationView(APIView):
 class TutorModelsView(APIView):
     """Models Mira may chat with (local Ollama ones that fit, or configured OpenRouter ids)."""
 
+    @extend_schema(summary="Models Mira can chat with", responses={200: ChatModelsSerializer})
     def get(self, request):
         return Response(
             {
@@ -400,6 +455,11 @@ class TutorModelsView(APIView):
 class TutorMemoryView(APIView):
     """GET: what Mira will be briefed with before the next call. DELETE: forget the call notes."""
 
+    @extend_schema(
+        summary="What Mira remembers about the learner",
+        parameters=[LANGUAGE_PARAMETER],
+        responses={200: MemorySerializer},
+    )
     def get(self, request):
         language = get_language(request.query_params.get("language"))
         return Response(
@@ -420,6 +480,9 @@ class TutorMemoryView(APIView):
             }
         )
 
+    @extend_schema(
+        summary="Forget the notes of earlier calls", responses={200: ForgottenSerializer}
+    )
     def delete(self, request):
         forgotten = (
             Conversation.objects.filter(user=request.user).exclude(memory="").update(memory="")
@@ -432,6 +495,11 @@ class TutorSpeechView(APIView):
 
     synthesizer = SpeechSynthesizer()
 
+    @extend_schema(
+        summary="Speak a line in Mira's voice",
+        parameters=[TutorSpeechSerializer],
+        responses={(200, "audio/wav"): OpenApiTypes.BINARY, 503: DetailSerializer},
+    )
     def get(self, request):
         serializer = TutorSpeechSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)

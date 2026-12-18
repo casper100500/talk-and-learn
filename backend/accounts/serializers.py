@@ -1,7 +1,7 @@
 from django.contrib.auth import authenticate, password_validation
 from rest_framework import serializers
 
-from .models import User
+from .models import LEVELS, NATIVE_LANGUAGES, User
 
 # First names that mean "not asked yet" (the development session's placeholder).
 UNNAMED = ("", "Learner")
@@ -15,10 +15,10 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ("id", "email", "first_name", "name", "needs_name", "levels", "native_language")
 
-    def get_needs_name(self, obj):
+    def get_needs_name(self, obj) -> bool:
         return obj.first_name.strip() in UNNAMED
 
-    def get_name(self, obj):
+    def get_name(self, obj) -> str:
         return obj.first_name or obj.email.split("@", 1)[0]
 
 
@@ -58,3 +58,29 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError("This account is disabled.")
         attrs["user"] = user
         return attrs
+
+
+# The serializers below describe request and response bodies for the API documentation.
+
+
+class AuthResponseSerializer(serializers.Serializer):
+    """The token to send as "Authorization: Token <key>", and the signed-in learner."""
+
+    token = serializers.CharField()
+    user = UserSerializer()
+
+
+class DeviceSessionSerializer(serializers.Serializer):
+    name = serializers.CharField(help_text="The learner's first name (cut at 40 characters).")
+
+
+class MeUpdateSerializer(serializers.Serializer):
+    """Every field is optional; only the fields sent are changed."""
+
+    first_name = serializers.CharField(required=False)
+    levels = serializers.DictField(
+        child=serializers.ChoiceField(choices=LEVELS),
+        required=False,
+        help_text='Level per practice language, for example {"fr": "beginner"}.',
+    )
+    native_language = serializers.ChoiceField(choices=list(NATIVE_LANGUAGES), required=False)

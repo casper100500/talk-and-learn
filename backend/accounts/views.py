@@ -1,6 +1,7 @@
 import secrets
 
 from django.contrib.auth import get_user_model
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny
@@ -8,13 +9,25 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import LEVELS, NATIVE_LANGUAGES
-from .serializers import LoginSerializer, RegisterSerializer, UserSerializer
+from .serializers import (
+    AuthResponseSerializer,
+    DeviceSessionSerializer,
+    LoginSerializer,
+    MeUpdateSerializer,
+    RegisterSerializer,
+    UserSerializer,
+)
 
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    @extend_schema(
+        summary="Create an account with email and password",
+        request=RegisterSerializer,
+        responses={201: AuthResponseSerializer},
+    )
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -30,6 +43,11 @@ class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    @extend_schema(
+        summary="Sign in with email and password",
+        request=LoginSerializer,
+        responses={200: AuthResponseSerializer},
+    )
     def post(self, request):
         serializer = LoginSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -39,15 +57,22 @@ class LoginView(APIView):
 
 
 class LogoutView(APIView):
+    @extend_schema(summary="Sign out: delete the token", request=None, responses={204: None})
     def post(self, request):
         request.auth.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MeView(APIView):
+    @extend_schema(summary="The signed-in learner", responses={200: UserSerializer})
     def get(self, request):
         return Response(UserSerializer(request.user).data)
 
+    @extend_schema(
+        summary="Change the learner's settings",
+        request=MeUpdateSerializer,
+        responses={200: UserSerializer},
+    )
     def patch(self, request):
         """Settings: first name (asked once), level per practice language, quiz native language."""
         user, data, fields = request.user, request.data, []
@@ -95,6 +120,11 @@ class DeviceSessionView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    @extend_schema(
+        summary="Create an account for a new phone",
+        request=DeviceSessionSerializer,
+        responses={201: AuthResponseSerializer},
+    )
     def post(self, request):
         name = str(request.data.get("name") or "").strip()[:NAME_MAX]
         if not name:
