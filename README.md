@@ -31,24 +31,37 @@ thin client.
 
 ## How a call works
 
-```mermaid
-flowchart LR
-    Phone["Phone app<br/>(Expo / React Native)"]
-    API["Backend<br/>(Django REST)"]
-    Speech["Speech service<br/>(FastAPI: Whisper + Piper)"]
-    LLM["LLM provider<br/>(OpenRouter or Ollama)"]
-    DB[("PostgreSQL")]
+One answer from the learner and one reply from Mira:
 
-    Phone -- "1. recorded answer" --> API
-    API -- "2. speech to text" --> Speech
-    API -- "3. reply + should the call end?" --> LLM
-    API -- "4. text to Mira's voice" --> Speech
-    API -- "turns, reviews, mistakes" --> DB
-    API -- "5. text and audio" --> Phone
+```mermaid
+sequenceDiagram
+    participant Phone as Phone app<br/>(Expo)
+    participant API as Backend<br/>(Django REST)
+    participant Speech as Speech service<br/>(Whisper + Piper)
+    participant LLM as LLM provider<br/>(OpenRouter or Ollama)
+    participant DB as PostgreSQL
+
+    Phone->>API: 1. recorded answer
+    API->>Speech: speech to text
+    Speech-->>API: text
+    API-->>Phone: what Mira heard
+
+    Phone->>API: 2. the answer as text
+    API->>LLM: write the reply, and should the call end?
+    LLM-->>API: Mira's reply
+    API->>DB: save both turns
+    API-->>Phone: Mira's reply as text
+
+    Phone->>API: 3. ask for Mira's voice
+    API->>Speech: text to voice
+    Speech-->>API: audio
+    API-->>Phone: audio
 ```
 
+The whole call:
+
 1. The learner picks English or French and calls Mira. She opens with topic ideas.
-2. Each answer goes through the loop above. Mira corrects one clear mistake per reply,
+2. Each answer goes through the steps above. Mira corrects one clear mistake per reply,
    in one short sentence, and keeps the conversation going.
 3. Every six answers she offers a short spoken review.
 4. The learner ends the call by saying goodbye. A model decides whether a message is a
@@ -200,12 +213,10 @@ compose.yaml
 - Expo, React Native, TypeScript
 - Docker Compose, uv, pytest, Black, isort, Flake8, mypy, GitHub Actions
 
-## Known limits
+## Possible next steps
 
-- **Turn-based, not streaming.** Each answer is one upload and one reply. Streaming
-  audio would make the call feel more real-time.
-- **Model requests run inside the HTTP request.** The end-of-call review is a good
-  candidate for a background task queue.
-- **Swagger lists the endpoints** but does not yet describe every request and response
-  body.
-- **Development configuration only.** There is no production deployment setup.
+- **Streaming audio.** Today each answer is one upload and one reply. Streaming would
+  make the call feel closer to a real conversation.
+- **A background task queue.** The end-of-call review runs while Mira says goodbye. A
+  queue such as Celery would let it run fully outside the request.
+- **A production setup.** The project runs in development mode on one computer.
