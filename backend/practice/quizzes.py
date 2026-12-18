@@ -16,9 +16,9 @@ import unicodedata
 import httpx
 
 from accounts.models import NATIVE_LANGUAGES
+from tutor.chat_models import review_model
 from tutor.languages import get_language
-from tutor.ollama_models import review_model
-from tutor.services import OllamaTutor
+from tutor.services import Tutor
 
 from .models import Mistake
 
@@ -181,7 +181,7 @@ def make_quiz(user, language_code: str, kind: str, rng: random.Random | None = N
             native = "English" if language != "English" else "Ukrainian"
         prompt = build_prompt(language, native, level, mistakes)
 
-    tutor = OllamaTutor()
+    tutor = Tutor()
     for _ in range(2):  # one retry when the answer is broken or too short
         try:
             data = json.loads(

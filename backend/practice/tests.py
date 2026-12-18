@@ -135,7 +135,7 @@ class PracticeApiTests(APITestCase):
         self.assertEqual(record_call_mistakes(call), 0)  # same mistake is stored once
         self.assertEqual(Mistake.objects.get().conversation, call)
 
-    @patch("tutor.views.OllamaTutor.feedback")
+    @patch("tutor.views.Tutor.feedback")
     def test_finishing_a_call_saves_its_mistakes(self, feedback):
         feedback.return_value = {
             "summary": "ok",

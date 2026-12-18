@@ -7,7 +7,8 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 from tutor.models import AiUsage
-from tutor.services import OllamaTutor, count_request
+from tutor.services import Tutor
+from tutor.usage import count_request
 
 from .quizzes import check_build, check_choice
 
@@ -69,7 +70,7 @@ class QuizViewTests(APITestCase):
             for n in range(10)
         ]
         with patch.object(
-            OllamaTutor, "_chat", return_value=json.dumps({"questions": questions})
+            Tutor, "_chat", return_value=json.dumps({"questions": questions})
         ) as chat:
             response = self.client.post(
                 "/api/practice/quiz/", {"language": "fr", "kind": "choice"}, format="json"
@@ -81,7 +82,7 @@ class QuizViewTests(APITestCase):
         self.assertIn("beginner (A1-A2)", chat.call_args.args[0][0]["content"])
 
     def test_a_broken_answer_twice_is_reported_not_shown(self):
-        with patch.object(OllamaTutor, "_chat", return_value=json.dumps({"questions": []})):
+        with patch.object(Tutor, "_chat", return_value=json.dumps({"questions": []})):
             response = self.client.post(
                 "/api/practice/quiz/", {"language": "fr", "kind": "choice"}, format="json"
             )

@@ -3,9 +3,9 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
+from .chat_models import chat_models
 from .models import Conversation
-from .ollama_models import chat_models
-from .services import OllamaTutor, chat_model_for
+from .services import Tutor, chat_model_for
 
 OPENROUTER = dict(
     LLM_PROVIDER="openrouter",
@@ -36,7 +36,7 @@ class OpenRouterTests(TestCase):
 
     @patch("tutor.services.httpx.post", return_value=completion("Hi! How are you?"))
     def test_reply_goes_through_openrouter(self, post):
-        reply = OllamaTutor().reply(self.conversation)
+        reply = Tutor().reply(self.conversation)
         self.assertTrue(reply.success)
         self.assertEqual(
             (reply.provider, reply.model, reply.content),
@@ -52,14 +52,14 @@ class OpenRouterTests(TestCase):
 
     @patch("tutor.services.httpx.post", return_value=completion('```json\n{"end": true}\n```'))
     def test_json_answers_are_parsed(self, post):
-        decision = OllamaTutor().wants_to_end(self.conversation, "bye")
+        decision = Tutor().wants_to_end(self.conversation, "bye")
         self.assertTrue(decision.end)
         self.assertEqual(post.call_args.kwargs["json"]["response_format"], {"type": "json_object"})
 
     @override_settings(OPENROUTER_API_KEY="")
     @patch("tutor.services.httpx.post")
     def test_missing_key_falls_back_without_a_request(self, post):
-        reply = OllamaTutor().reply(self.conversation)
+        reply = Tutor().reply(self.conversation)
         self.assertEqual(reply.provider, "fallback")
         post.assert_not_called()
 
@@ -80,7 +80,7 @@ class OpenRouterTests(TestCase):
             )
 
         post.side_effect = openrouter
-        decision, reply = OllamaTutor().respond(self.conversation, "Ça va ?")
+        decision, reply = Tutor().respond(self.conversation, "Ça va ?")
         self.assertFalse(decision.end)
         self.assertEqual((reply.provider, reply.content), ("openrouter", "Ça va bien, et toi ?"))
         self.assertEqual(post.call_count, 2)
@@ -90,6 +90,6 @@ class OpenRouterTests(TestCase):
         post.side_effect = lambda url, json, headers, timeout: completion(
             '{"end": true}' if "response_format" in json else "Bonne idée !"
         )
-        decision, reply = OllamaTutor().respond(self.conversation, "Au revoir !")
+        decision, reply = Tutor().respond(self.conversation, "Au revoir !")
         self.assertTrue(decision.end)
         self.assertIsNone(reply)

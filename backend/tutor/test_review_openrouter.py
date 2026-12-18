@@ -5,8 +5,9 @@ import httpx
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
+from .corrections import call_corrections
 from .models import Conversation
-from .services import OllamaTutor, call_corrections
+from .services import Tutor
 
 
 @override_settings(
@@ -73,8 +74,8 @@ class WholeCallReviewTests(TestCase):
         return "Well done."
 
     def test_all_mistakes_of_a_line_are_kept_and_rejected_ones_dropped(self):
-        with patch.object(OllamaTutor, "_chat", side_effect=self.answer) as chat:
-            feedback = OllamaTutor().feedback(self.call)
+        with patch.object(Tutor, "_chat", side_effect=self.answer) as chat:
+            feedback = Tutor().feedback(self.call)
         self.assertTrue(feedback["reviewed"])
         self.assertEqual(
             [c["better"] for c in feedback["corrections"]], ["Je le faisais quand j'étais petit."]
@@ -102,8 +103,8 @@ class WholeCallReviewTests(TestCase):
                 return json.dumps({"valid": [1]})  # wrong shape: nothing is rejected
             return self.answer(messages, **kwargs)
 
-        with patch.object(OllamaTutor, "_chat", side_effect=answer):
-            feedback = OllamaTutor().feedback(self.call)
+        with patch.object(Tutor, "_chat", side_effect=answer):
+            feedback = Tutor().feedback(self.call)
         self.assertEqual(len(feedback["corrections"]), 2)
 
     def test_a_failed_review_is_not_shown_as_no_mistakes(self):
@@ -112,8 +113,8 @@ class WholeCallReviewTests(TestCase):
                 raise httpx.ConnectError("busy")
             return "Well done."
 
-        with patch.object(OllamaTutor, "_chat", side_effect=busy) as chat:
-            feedback = OllamaTutor().feedback(self.call)
+        with patch.object(Tutor, "_chat", side_effect=busy) as chat:
+            feedback = Tutor().feedback(self.call)
         self.assertFalse(feedback["reviewed"])
         self.assertEqual(
             sum("reviewing" in c.args[0][0]["content"] for c in chat.call_args_list), 2

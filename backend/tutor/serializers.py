@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
+from .chat_models import is_chat_model
 from .languages import DEFAULT_LANGUAGE, LANGUAGE_CHOICES
-from .ollama_models import is_chat_model
 
 
 def validate_chat_model(value):
