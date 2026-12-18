@@ -2,9 +2,11 @@
 
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 
 from tutor.chat_models import chat_models
+from tutor.llm import openrouter
 from tutor.models import Conversation
 from tutor.services import Tutor, chat_model_for
 
@@ -31,11 +33,21 @@ def completion(content):
     return response
 
 
+def busy(status=429):
+    """Build a fake OpenRouter answer that says the model is busy."""
+    response = MagicMock(status_code=status)
+    response.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "busy", request=MagicMock(), response=response
+    )
+    return response
+
+
 @pytest.fixture(autouse=True)
 def openrouter_settings(settings):
     """Switch the provider to OpenRouter with test models and a test key."""
     for name, value in OPENROUTER.items():
         setattr(settings, name, value)
+    openrouter._busy_until.clear()
 
 
 @pytest.fixture
@@ -48,7 +60,7 @@ def conversation(user):
 
 @patch("tutor.services.httpx.post", return_value=completion("Hi! How are you?"))
 def test_reply_goes_through_openrouter(post, conversation):
-    """Verify a reply is requested from OpenRouter with the key and the fallback models."""
+    """Verify a reply is requested from OpenRouter with the key and the picked model."""
     reply = Tutor().reply(conversation)
     assert reply.success
     assert (reply.provider, reply.model, reply.content) == (
@@ -61,8 +73,34 @@ def test_reply_goes_through_openrouter(post, conversation):
     assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer test-key"
     payload = post.call_args.kwargs["json"]
     assert payload["model"] == "vendor/chat"
-    assert payload["models"] == ["vendor/chat", "vendor/spare"]
+    assert "models" not in payload
+    assert post.call_count == 1
     assert payload["reasoning"] == {"effort": "minimal", "exclude": True}
+
+
+@patch("tutor.services.httpx.post")
+def test_busy_model_is_replaced_by_the_fallback_at_once(post, conversation):
+    """Verify a busy model is followed by the fallback model, and is skipped next time."""
+    post.side_effect = lambda url, json, headers, timeout: (
+        busy() if json["model"] == "vendor/chat" else completion("Hello!")
+    )
+
+    first = Tutor().reply(conversation)
+    second = Tutor().reply(conversation)
+
+    assert (first.success, first.content) == (True, "Hello!")
+    assert second.content == "Hello!"
+    asked = [call.kwargs["json"]["model"] for call in post.call_args_list]
+    assert asked == ["vendor/chat", "vendor/spare", "vendor/spare"]
+
+
+@patch("tutor.services.httpx.post", return_value=busy(401))
+def test_wrong_key_is_not_tried_on_every_model(post, conversation):
+    """Verify a rejected key gives the fallback reply after one request."""
+    reply = Tutor().reply(conversation)
+
+    assert reply.provider == "fallback"
+    assert post.call_count == 1
 
 
 @patch("tutor.services.httpx.post", return_value=completion('```json\n{"end": true}\n```'))
