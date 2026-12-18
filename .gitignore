@@ -43,3 +43,6 @@ artifacts/
 .DS_Store
 Thumbs.db
 
+
+# Raw and edited demo recordings
+demo/
