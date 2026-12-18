@@ -1,9 +1,9 @@
 @echo off
-rem One-click start: Docker Desktop, then every container (database, speech, backend, Metro).
+rem Optional helper for Windows. One-click start: Docker Desktop, then every container (database, speech, backend, Metro).
 rem Delayed expansion stays off: the project path contains "!".
 setlocal
 title Talk and Learn
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 echo [1/3] Docker Desktop...
 docker info >nul 2>&1

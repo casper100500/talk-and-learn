@@ -30,11 +30,11 @@ services:
       POSTGRES_PASSWORD: talk_and_learn
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
+      # Ollama is optional (docs/local-models.md); these are used only with LLM_PROVIDER=ollama.
       OLLAMA_URL: http://host.docker.internal:11434
-      OLLAMA_MODEL: qwen3-vl:4b-instruct-q4_K_M
-      # Larger model for the end-of-call review (run `ollama pull qwen2.5:7b` once).
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:4b-instruct-q4_K_M}
       OLLAMA_REVIEW_MODEL: ${OLLAMA_REVIEW_MODEL:-qwen2.5:7b}
-      # openrouter (default) or ollama; the key and models go in the git-ignored ./.env.
+      # openrouter (default) or ollama; the key and the models go in the git-ignored ./.env.
       LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
@@ -64,7 +64,6 @@ services:
     environment:
       WHISPER_MODEL: base       # English
       WHISPER_MODEL_FR: medium  # much better on accented French, ~8 s per answer
-      WHISPER_MODEL_DE: medium
       WHISPER_DEVICE: cpu
       WHISPER_COMPUTE_TYPE: int8
     volumes:
