@@ -172,8 +172,8 @@ Create a git-ignored `.env` in the project root (next to `compose.yaml`):
 ```dotenv
 LLM_PROVIDER=openrouter
 OPENROUTER_API_KEY=sk-or-...
-OPENROUTER_MODEL=meta/muse-ember-1.1:free           # live chat (free)
-OPENROUTER_REVIEW_MODEL=google/gemma-4-31b-it:free  # end-of-call corrections (free)
+OPENROUTER_MODEL=z-ai/glm-5.3:free                 # live chat (free)
+OPENROUTER_REVIEW_MODEL=z-ai/glm-5.3:free         # end-of-call corrections (free)
 ```
 
 Then `docker compose up -d backend` again. Set `LLM_PROVIDER=ollama` to use the

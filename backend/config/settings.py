@@ -123,14 +123,14 @@ OPENROUTER_URL = os.getenv("OPENROUTER_URL", "https://openrouter.ai/api/v1").rst
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 # OpenRouter model ids look like "vendor/model"; ":free" ones cost nothing but are rate-limited.
 # See https://openrouter.ai/models?max_price=0
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL") or "meta/muse-ember-1.1:free"
-OPENROUTER_REVIEW_MODEL = os.getenv("OPENROUTER_REVIEW_MODEL") or "google/gemma-4-31b-it:free"
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL") or "z-ai/glm-5.3:free"
+OPENROUTER_REVIEW_MODEL = os.getenv("OPENROUTER_REVIEW_MODEL") or "z-ai/glm-5.3:free"
 # Tried in order when the requested model is busy or rate-limited (common for free models).
 OPENROUTER_FALLBACK_MODELS = [
     m.strip()
     for m in (
         os.getenv("OPENROUTER_FALLBACK_MODELS")
-        or "meta/muse-ember-1.1:free,google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free"
+        or "google/gemma-4-31b-it:free,recursive/flint-v1.1:free"
     ).split(",")
     if m.strip()
 ]
