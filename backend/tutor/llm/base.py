@@ -1,7 +1,24 @@
 """The one interface every model provider implements."""
 
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from typing import Protocol
+
+import httpx
+
+# httpx's timeout only limits the wait for the next bytes, and a provider can keep a slow
+# request alive with empty lines. The pool lets the caller stop waiting after a fixed time.
+_pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix="llm")
+
+
+def post_with_deadline(url: str, *, timeout: float, **kwargs) -> httpx.Response:
+    """POST with a hard limit for the whole request; raises httpx.ReadTimeout after it."""
+    future = _pool.submit(httpx.post, url, timeout=timeout, **kwargs)
+    try:
+        return future.result(timeout=timeout)
+    except FutureTimeout:
+        raise httpx.ReadTimeout(f"No answer in {timeout:.0f} seconds") from None
 
 
 @dataclass(frozen=True)

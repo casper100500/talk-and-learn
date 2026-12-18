@@ -144,7 +144,7 @@ class ReviewSerializer(serializers.Serializer):
 
 
 class AiUsageSerializer(serializers.Serializer):
-    provider = serializers.ChoiceField(choices=("openrouter", "ollama"))
+    provider = serializers.ChoiceField(choices=("openrouter", "openai", "ollama"))
     requests = serializers.IntegerField(allow_null=True)
     rate_limited = serializers.IntegerField()
     free_tier = serializers.BooleanField(required=False, allow_null=True)
@@ -162,7 +162,7 @@ class AiCheckSerializer(serializers.Serializer):
 
 
 class AiStatusSerializer(serializers.Serializer):
-    provider = serializers.ChoiceField(choices=("openrouter", "ollama"))
+    provider = serializers.ChoiceField(choices=("openrouter", "openai", "ollama"))
     automatic = serializers.BooleanField(
         help_text="True when the backend picks a free model by itself (OPENROUTER_MODEL=auto)."
     )
@@ -203,7 +203,7 @@ class ChatModelSerializer(serializers.Serializer):
 
 
 class ChatModelsSerializer(serializers.Serializer):
-    provider = serializers.ChoiceField(choices=("openrouter", "ollama"))
+    provider = serializers.ChoiceField(choices=("openrouter", "openai", "ollama"))
     default = serializers.CharField()
     review_model = serializers.CharField()
     models = ChatModelSerializer(many=True)

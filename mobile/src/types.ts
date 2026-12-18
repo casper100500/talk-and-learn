@@ -167,7 +167,7 @@ export type Quiz =
 
 /** What Settings shows about Mira's AI; the backend picks the model, the learner does not. */
 export type AiStatus = {
-  provider: 'openrouter' | 'ollama';
+  provider: 'openrouter' | 'openai' | 'ollama';
   /** True when the backend finds a free model by itself. */
   automatic: boolean;
   model: string;
@@ -185,7 +185,7 @@ export type AiStatus = {
 
 /** Today's online AI requests, shared by every learner of the PC. */
 export type AiUsage = {
-  provider: 'openrouter' | 'ollama';
+  provider: 'openrouter' | 'openai' | 'ollama';
   requests: number | null;
   rate_limited: number;
   free_tier?: boolean | null;
