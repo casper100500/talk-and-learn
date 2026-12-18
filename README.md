@@ -145,8 +145,12 @@ or back up that folder.
 
 ## API documentation
 
-With the stack running, open Swagger UI at `http://127.0.0.1:8000/swagger/`. The OpenAPI
+With the stack running, open Swagger UI at `http://127.0.0.1:8000/swagger/`. Every
+endpoint has a short description and shows its request and response bodies. The OpenAPI
 schema is at `http://127.0.0.1:8000/api/schema/`.
+
+To try an endpoint, first call `POST /api/auth/device/` with a name. Press **Authorize**
+and enter `Token <the token from the answer>`.
 
 ## Configuration
 
@@ -173,14 +177,14 @@ Optional setups have their own pages:
 
 ## Development commands
 
-The backend uses `uv`, with dependencies locked in `backend/uv.lock`. The Docker image
-contains the development tools.
+Both Python services use `uv`, with dependencies locked in `backend/uv.lock` and
+`speech/uv.lock`. The backend image contains the development tools.
 
 | Task | With `make` | Without `make` |
 |---|---|---|
 | Start everything | `make up` | `docker compose up --build` |
 | Backend tests (pytest) | `make test` | `docker compose --profile tools run --rm --build backend-test` |
-| Black, isort, Flake8, mypy | `make lint` | see the `lint` target in the `Makefile` |
+| Black, isort, Flake8, mypy, API schema check | `make lint` | see the `lint` target in the `Makefile` |
 | Format the code | `make format` | `docker compose run --rm --no-deps backend black .` |
 | Mobile type check and Expo Doctor | `make mobile-check` | `docker compose --profile tools run --rm --build mobile-check` |
 
@@ -191,6 +195,9 @@ rebuild:
 docker run --rm -v "$PWD/backend:/app" -w /app ghcr.io/astral-sh/uv:python3.13-bookworm-slim uv lock
 docker compose build backend
 ```
+
+For the speech service, do the same with `speech`, `python3.12` and
+`docker compose build speech`.
 
 GitHub Actions runs the tests and the code checks on every push to `main` and on every
 pull request.

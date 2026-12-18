@@ -48,3 +48,212 @@ class TutorCallStartSerializer(serializers.Serializer):
     model = serializers.CharField(
         max_length=100, required=False, allow_blank=True, validators=[validate_chat_model]
     )
+
+
+# The serializers below describe response bodies for the API documentation.
+
+
+class DetailSerializer(serializers.Serializer):
+    """An error message."""
+
+    detail = serializers.CharField()
+    code = serializers.CharField(required=False)
+
+
+class CallStartResponseSerializer(serializers.Serializer):
+    conversation_id = serializers.IntegerField()
+    opening = serializers.CharField(help_text="Mira's greeting, with topic ideas.")
+    provider = serializers.CharField()
+    model = serializers.CharField()
+    latency_ms = serializers.IntegerField()
+
+
+class MistakeDetailSerializer(serializers.Serializer):
+    wrong = serializers.CharField()
+    right = serializers.CharField(allow_blank=True)
+    why = serializers.CharField(allow_blank=True)
+    category = serializers.CharField(help_text='For example "Grammar"; "Other" when unknown.')
+
+
+class CorrectionSerializer(serializers.Serializer):
+    original = serializers.CharField(help_text="What the learner said.")
+    better = serializers.CharField(help_text="The corrected sentence.")
+    explanation = serializers.CharField(allow_blank=True)
+    mistakes = MistakeDetailSerializer(many=True, required=False)
+
+
+class FeedbackSerializer(serializers.Serializer):
+    """The review written at the end of a call."""
+
+    summary = serializers.CharField(allow_blank=True)
+    title = serializers.CharField(required=False, allow_blank=True)
+    corrections = CorrectionSerializer(many=True)
+    reviewed = serializers.BooleanField(
+        help_text="False when the AI review could not run; then accuracy is not scored."
+    )
+
+
+class ScoreSerializer(serializers.Serializer):
+    """Scores from 0 to 100, computed in plain code from what the learner said."""
+
+    overall = serializers.IntegerField()
+    label = serializers.CharField()  # type: ignore[assignment]
+    accuracy = serializers.IntegerField(allow_null=True)
+    fluency = serializers.IntegerField()
+    vocabulary = serializers.IntegerField()
+    replies = serializers.IntegerField()
+    words = serializers.IntegerField()
+    unique_words = serializers.IntegerField()
+    corrections = serializers.IntegerField()
+
+
+class TurnResponseSerializer(serializers.Serializer):
+    conversation_id = serializers.IntegerField()
+    reply = serializers.CharField(help_text="Mira's answer.")
+    provider = serializers.CharField()
+    model = serializers.CharField()
+    latency_ms = serializers.IntegerField()
+    turn_count = serializers.IntegerField()
+    completed = serializers.BooleanField(help_text="True when the learner said goodbye.")
+    feedback = FeedbackSerializer(allow_null=True)
+    score = ScoreSerializer(allow_null=True)
+    server_ms = serializers.IntegerField()
+
+
+class VoiceTurnResponseSerializer(TurnResponseSerializer):
+    transcript = serializers.CharField(help_text="What Whisper heard.")
+
+
+class TranscriptSerializer(serializers.Serializer):
+    transcript = serializers.CharField()
+    server_ms = serializers.IntegerField()
+
+
+class TurnSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(choices=("user", "assistant"))
+    content = serializers.CharField()
+
+
+class ReviewSerializer(serializers.Serializer):
+    conversation_id = serializers.IntegerField()
+    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES)
+    completed_at = serializers.DateTimeField()
+    feedback = FeedbackSerializer()
+    score = ScoreSerializer()
+    turns = TurnSerializer(many=True)
+
+
+class AiUsageSerializer(serializers.Serializer):
+    provider = serializers.ChoiceField(choices=("openrouter", "ollama"))
+    requests = serializers.IntegerField(allow_null=True)
+    rate_limited = serializers.IntegerField()
+    free_tier = serializers.BooleanField(required=False, allow_null=True)
+    daily_limit = serializers.IntegerField(allow_null=True)
+
+
+class CallSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES)
+    completed_at = serializers.DateTimeField()
+    title = serializers.CharField(allow_blank=True)
+    replies = serializers.IntegerField()
+    mistakes = serializers.IntegerField()
+    reviewed = serializers.BooleanField()
+    score = serializers.IntegerField(allow_null=True)
+
+
+class CallListSerializer(serializers.Serializer):
+    calls = CallSummarySerializer(many=True)
+
+
+class ChatModelSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    size_gb = serializers.FloatField(allow_null=True)
+    parameters = serializers.CharField(allow_blank=True)
+    family = serializers.CharField(allow_blank=True)
+    default = serializers.BooleanField()
+
+
+class ChatModelsSerializer(serializers.Serializer):
+    provider = serializers.ChoiceField(choices=("openrouter", "ollama"))
+    default = serializers.CharField()
+    review_model = serializers.CharField()
+    models = ChatModelSerializer(many=True)
+
+
+class MemoryNoteSerializer(serializers.Serializer):
+    conversation_id = serializers.IntegerField()
+    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES)
+    completed_at = serializers.DateTimeField()
+    memory = serializers.CharField()
+
+
+class WeakPointSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    original = serializers.CharField()
+    better = serializers.CharField()
+
+
+class MemorySerializer(serializers.Serializer):
+    notes = MemoryNoteSerializer(many=True)
+    weak_points = WeakPointSerializer(many=True)
+
+
+class ForgottenSerializer(serializers.Serializer):
+    forgotten = serializers.IntegerField(help_text="How many call notes were removed.")
+
+
+class ProgressCallSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES)
+    completed_at = serializers.DateTimeField()
+    score = ScoreSerializer(allow_null=True)
+
+
+class ProgressCallsSerializer(serializers.Serializer):
+    completed = serializers.IntegerField()
+    average_score = serializers.IntegerField(allow_null=True)
+    best_score = serializers.IntegerField(allow_null=True)
+    recent = ProgressCallSerializer(many=True)
+
+
+class ProgressAnswerSerializer(serializers.Serializer):
+    id = serializers.CharField(help_text='For example "lesson-12" or "practice-7".')
+    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES)
+    prompt = serializers.CharField()
+    answer = serializers.CharField()
+    expected_answer = serializers.CharField()
+    is_correct = serializers.BooleanField()
+    created_at = serializers.DateTimeField()
+
+
+class ProgressSentencesSerializer(serializers.Serializer):
+    answered = serializers.IntegerField()
+    correct = serializers.IntegerField()
+    accuracy = serializers.IntegerField(allow_null=True)
+    recent = ProgressAnswerSerializer(many=True)
+
+
+class ProgressMistakesSerializer(serializers.Serializer):
+    saved = serializers.IntegerField()
+    mastered = serializers.IntegerField()
+
+
+class ProgressLanguageSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    name = serializers.CharField()
+    calls = serializers.IntegerField()
+    average_score = serializers.IntegerField(allow_null=True)
+    sentences = serializers.IntegerField()
+    accuracy = serializers.IntegerField(allow_null=True)
+    mistakes = serializers.IntegerField()
+    mastered = serializers.IntegerField()
+
+
+class ProgressSerializer(serializers.Serializer):
+    streak_days = serializers.IntegerField()
+    active_days = serializers.IntegerField()
+    calls = ProgressCallsSerializer()
+    sentences = ProgressSentencesSerializer()
+    mistakes = ProgressMistakesSerializer()
+    languages = ProgressLanguageSerializer(many=True)

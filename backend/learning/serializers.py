@@ -41,3 +41,16 @@ class AnswerSerializer(serializers.Serializer):
             answer=answer,
             is_correct=is_correct,
         )
+
+
+# The serializers below describe response bodies for the API documentation.
+
+
+class HealthSerializer(serializers.Serializer):
+    status = serializers.CharField(default="ok")
+
+
+class AnswerResultSerializer(serializers.Serializer):
+    is_correct = serializers.BooleanField()
+    expected_answer = serializers.CharField()
+    explanation = serializers.CharField(allow_blank=True)

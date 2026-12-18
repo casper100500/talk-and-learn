@@ -106,9 +106,16 @@ SPECTACULAR_SETTINGS = {
     "practice quizzes and progress.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Group the endpoints by the part after /api: auth, tutor, practice, lessons, progress.
+    "SCHEMA_PATH_PREFIX": "/api",
     # Swagger UI files are served from the sidecar package, so the page works offline.
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    # Two different fields are called "kind"; each gets a clear name in the schema.
+    "ENUM_NAME_OVERRIDES": {
+        "PracticeKindEnum": "practice.models.PracticeAttempt.Kind",
+        "QuizKindEnum": ["choice", "build"],
+    },
 }
 
 CORS_ALLOW_ALL_ORIGINS = DEBUG
