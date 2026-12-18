@@ -120,6 +120,15 @@ SPECTACULAR_SETTINGS = {
 
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 
+# A file cache, so the backend's worker processes share what they know about the models
+# (which one is busy, which one answered last).
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": "/tmp/talk-and-learn-cache",
+    }
+}
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Europe/Kyiv"
 USE_I18N = True
@@ -141,16 +150,17 @@ SPEECH_URL = os.getenv("SPEECH_URL", "http://localhost:9000").rstrip("/")
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").strip().lower()
 OPENROUTER_URL = os.getenv("OPENROUTER_URL", "https://openrouter.ai/api/v1").rstrip("/")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-# OpenRouter model ids look like "vendor/model"; ":free" ones cost nothing but are rate-limited.
-# See https://openrouter.ai/models?max_price=0
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL") or "z-ai/glm-5.3:free"
-OPENROUTER_REVIEW_MODEL = os.getenv("OPENROUTER_REVIEW_MODEL") or "z-ai/glm-5.3:free"
-# Tried in order when the requested model is busy or rate-limited (common for free models).
+# "auto" (default): the backend finds a free model that answers, see tutor/llm/openrouter.py.
+# Or one model id such as "vendor/model:free" (https://openrouter.ai/models?max_price=0).
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL") or "auto"
+OPENROUTER_REVIEW_MODEL = os.getenv("OPENROUTER_REVIEW_MODEL") or "auto"
+# The preferred models, tried first and in this order. In automatic mode the end-of-call
+# review uses only these; the live chat may also use any other free model.
 OPENROUTER_FALLBACK_MODELS = [
     m.strip()
     for m in (
         os.getenv("OPENROUTER_FALLBACK_MODELS")
-        or "google/gemma-4-31b-it:free,recursive/flint-v1.1:free"
+        or "z-ai/glm-5.3:free,google/gemma-4-31b-it:free,recursive/flint-v1.1:free"
     ).split(",")
     if m.strip()
 ]

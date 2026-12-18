@@ -1,6 +1,8 @@
 from django.urls import path
 
 from .views import (
+    AiCheckView,
+    AiStatusView,
     AiUsageView,
     TutorCallListView,
     TutorCallStartView,
@@ -23,6 +25,8 @@ urlpatterns = [
     path("transcribe/", TutorTranscribeView.as_view(), name="tutor-transcribe"),
     path("speech/", TutorSpeechView.as_view(), name="tutor-speech"),
     path("usage/", AiUsageView.as_view(), name="ai-usage"),
+    path("ai/", AiStatusView.as_view(), name="ai-status"),
+    path("ai/check/", AiCheckView.as_view(), name="ai-check"),
     path("conversations/", TutorCallListView.as_view(), name="tutor-calls"),
     path(
         "conversations/<int:conversation_id>/",
