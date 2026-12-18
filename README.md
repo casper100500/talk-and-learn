@@ -203,7 +203,7 @@ pull request.
 backend/
   accounts/     learners: a phone signs in with a nickname and gets a token
   tutor/        calls with Mira
-    llm/          one interface, two providers (OpenRouter, Ollama)
+    llm/          one interface, three providers (OpenRouter, OpenAI, Ollama)
     prompts.py    everything the models are told
     services.py   replies, ending a call, the review
     corrections.py  rules that decide which corrections are real
@@ -225,7 +225,7 @@ compose.yaml
 - Python 3.13, Django 6, Django REST Framework, drf-spectacular
 - PostgreSQL 17
 - FastAPI, faster-whisper, Piper
-- OpenRouter or Ollama for the language models
+- OpenRouter, OpenAI or Ollama for the language models
 - Expo, React Native, TypeScript
 - Docker Compose, uv, pytest, Black, isort, Flake8, mypy, GitHub Actions
 
