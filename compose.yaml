@@ -16,8 +16,8 @@ services:
 
   backend:
     build: ./backend
-    # Four workers: a slow LLM request in one of them does not hold back the other requests.
-    # After a change in the backend code, run: docker compose restart backend
+    # Four worker processes, each serving its requests in threads. There is no automatic
+    # reload: after a change in the backend code, run `docker compose restart backend`.
     command: >
       sh -c "python manage.py migrate &&
              python manage.py seed_demo &&
