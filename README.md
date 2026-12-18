@@ -31,26 +31,45 @@ thin client.
 
 ## How a call works
 
-Each box says what happens and which part of the system does it:
+A call has three parts: Mira greets the learner, they talk until the learner says
+goodbye, and then the review is written.
 
 ```mermaid
-flowchart TD
-    A["<b>Mira greets the learner</b> and suggests topics<br/>LLM writes the text, Piper speaks it"]
-    B["<b>The learner answers by voice</b><br/>Phone app records it"]
-    C["<b>The voice becomes text</b><br/>Speech service: Whisper"]
-    D["<b>Mira's reply is written</b><br/>LLM: OpenRouter or Ollama"]
-    E["<b>The reply becomes Mira's voice</b><br/>Speech service: Piper"]
-    F["<b>The learner hears Mira</b><br/>Phone app plays the audio"]
-    G{"Did the learner<br/>say goodbye?"}
-    H["<b>Review and score of the call</b><br/>LLM finds the mistakes, the backend checks them<br/>and saves them in PostgreSQL"]
+sequenceDiagram
+    actor Phone as Learner<br/>(phone app)
+    participant API as Backend<br/>(Django REST)
+    participant LLM as LLM<br/>(OpenRouter or Ollama)
+    participant Speech as Speech service<br/>(Whisper + Piper)
+    participant DB as PostgreSQL
 
-    A --> B --> C --> D --> E --> F --> G
-    G -- no --> B
-    G -- yes --> H
+    Note over Phone,DB: 1. Mira greets the learner
+    Phone->>API: start a call
+    API->>LLM: write a greeting with topic ideas
+    LLM-->>API: greeting
+    API->>Speech: text to voice
+    API-->>Phone: Mira's greeting
+
+    Note over Phone,DB: 2. They talk
+    loop until the learner says goodbye
+        Phone->>API: recorded answer
+        API->>Speech: voice to text
+        Speech-->>API: the learner's words
+        API->>LLM: write Mira's reply
+        LLM-->>API: reply
+        API->>DB: save both turns
+        API->>Speech: text to voice
+        API-->>Phone: Mira's reply
+    end
+
+    Note over Phone,DB: 3. The review
+    API->>LLM: find the mistakes, then double-check them
+    LLM-->>API: corrections
+    API->>DB: save review, score and mistakes
+    API-->>Phone: review and score
 ```
 
-The backend (Django) sits in the middle of every step: the phone talks only to the
-backend, and the backend calls the speech service, the LLM and the database.
+The phone talks only to the backend. The backend calls the LLM, the speech service and
+the database.
 
 The whole call:
 
