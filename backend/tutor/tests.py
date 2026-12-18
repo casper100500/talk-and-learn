@@ -7,10 +7,11 @@ from django.test import TestCase, override_settings
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
+from .corrections import line_correction, says_goodbye
 from .languages import LANGUAGES
 from .models import Conversation, ConversationTurn, ModelRun
 from .scoring import score_conversation
-from .services import FAREWELL_MESSAGE, OPENING_MESSAGE, OllamaTutor, line_correction, says_goodbye
+from .services import FAREWELL_MESSAGE, OPENING_MESSAGE, Tutor
 from .views import TutorFinishView, TutorSpeechView, TutorTranscribeView, TutorVoiceView
 
 
@@ -165,7 +166,7 @@ class TutorTests(APITestCase):
         self.assertEqual(transcribe.call_args.args[1], "fr")
 
     @patch.object(
-        OllamaTutor, "feedback", return_value={"summary": "s", "corrections": [], "reviewed": True}
+        Tutor, "feedback", return_value={"summary": "s", "corrections": [], "reviewed": True}
     )
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
     def test_goodbye_answers_first_and_the_review_follows_on_finish(self, _post, feedback):
@@ -193,7 +194,7 @@ class TutorTests(APITestCase):
     @patch("tutor.services.httpx.post")
     def test_ollama_decides_whether_the_learner_wants_to_stop(self, post):
         conversation = Conversation.objects.create(user=self.user, language="fr")
-        tutor = OllamaTutor()
+        tutor = Tutor()
         post.return_value.json.return_value = {"message": {"content": '{"end": true}'}}
         self.assertTrue(
             tutor.wants_to_end(conversation, "Bon, je suis fatigué, on s'arrête là.").end
@@ -240,8 +241,8 @@ class ReviewTests(TestCase):
             '{"mistake": true, "better": "J’écoute la radio « Chérie FM » !", "explanation": "Add quotes."}',
             "Nice chat about the radio.",
         ]
-        with patch.object(OllamaTutor, "_chat", side_effect=answers) as chat:
-            feedback = OllamaTutor().feedback(self.conversation)
+        with patch.object(Tutor, "_chat", side_effect=answers) as chat:
+            feedback = Tutor().feedback(self.conversation)
 
         self.assertTrue(feedback["reviewed"])
         self.assertEqual(feedback["summary"], "Nice chat about the radio.")
@@ -264,8 +265,8 @@ class ReviewTests(TestCase):
             '{"mistake": false}',
             "Good effort.",
         ]
-        with patch.object(OllamaTutor, "_chat", side_effect=answers):
-            feedback = OllamaTutor().feedback(self.conversation)
+        with patch.object(Tutor, "_chat", side_effect=answers):
+            feedback = Tutor().feedback(self.conversation)
         self.assertEqual(feedback["corrections"], [])
         self.assertTrue(feedback["reviewed"])
 
@@ -273,14 +274,14 @@ class ReviewTests(TestCase):
     @patch("tutor.services.httpx.post")
     def test_review_uses_the_review_model(self, post):
         post.return_value.json.return_value = {"message": {"content": '{"mistake": false}'}}
-        OllamaTutor().feedback(self.conversation)
+        Tutor().feedback(self.conversation)
         self.assertEqual(
             {call.kwargs["json"]["model"] for call in post.call_args_list}, {"review-model"}
         )
 
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
     def test_offline_review_is_marked_unreviewed(self, post):
-        feedback = OllamaTutor().feedback(self.conversation)
+        feedback = Tutor().feedback(self.conversation)
         self.assertFalse(feedback["reviewed"])
         self.assertEqual(post.call_count, 2)  # first line, then the summary; not every line
 

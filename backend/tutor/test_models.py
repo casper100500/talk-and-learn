@@ -7,7 +7,7 @@ from django.test import override_settings
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from . import ollama_models
+from . import chat_models
 from .models import Conversation, ModelRun
 from .views import TutorVoiceView
 
@@ -65,13 +65,13 @@ def show_response(url, json, timeout):
 @override_settings(OLLAMA_MODEL="qwen3-vl:4b-instruct-q4_K_M", CHAT_MODEL_MAX_GB=5.5)
 class ChatModelTests(APITestCase):
     def setUp(self):
-        ollama_models._cache.update(at=0.0, models=None)
+        chat_models._cache.update(at=0.0, models=None)
         self.user = get_user_model().objects.create_user("learner@example.com", "StrongPass123!")
         token = Token.objects.create(user=self.user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
 
-    @patch("tutor.ollama_models.httpx.post", side_effect=show_response)
-    @patch("tutor.ollama_models.httpx.get", return_value=tags_response())
+    @patch("tutor.chat_models.httpx.post", side_effect=show_response)
+    @patch("tutor.chat_models.httpx.get", return_value=tags_response())
     def test_only_installed_models_that_fit_are_offered(self, _get, _show):
         data = self.client.get("/api/tutor/models/").data
         names = [model["name"] for model in data["models"]]
@@ -80,12 +80,12 @@ class ChatModelTests(APITestCase):
         self.assertEqual(data["default"], "qwen3-vl:4b-instruct-q4_K_M")
         self.assertTrue(next(m for m in data["models"] if m["name"] == data["default"])["default"])
 
-    @patch("tutor.ollama_models.httpx.get", side_effect=httpx.ConnectError("offline"))
+    @patch("tutor.chat_models.httpx.get", side_effect=httpx.ConnectError("offline"))
     def test_default_is_offered_when_ollama_is_unreachable(self, _get):
         names = [model["name"] for model in self.client.get("/api/tutor/models/").data["models"]]
         self.assertEqual(names, ["qwen3-vl:4b-instruct-q4_K_M"])
 
-    @patch("tutor.ollama_models.httpx.get", return_value=tags_response())
+    @patch("tutor.chat_models.httpx.get", return_value=tags_response())
     @patch.object(TutorVoiceView.transcriber, "transcribe", return_value="J'aime la radio.")
     @patch("httpx.post")
     def test_picked_model_answers_and_is_recorded(self, post, _transcribe, _get):
@@ -116,8 +116,8 @@ class ChatModelTests(APITestCase):
         self.assertEqual(Conversation.objects.get().chat_model, "gemma3:4b")
         self.assertEqual(set(ModelRun.objects.values_list("model", flat=True)), {"gemma3:4b"})
 
-    @patch("tutor.ollama_models.httpx.post", side_effect=show_response)
-    @patch("tutor.ollama_models.httpx.get", return_value=tags_response())
+    @patch("tutor.chat_models.httpx.post", side_effect=show_response)
+    @patch("tutor.chat_models.httpx.get", return_value=tags_response())
     def test_too_large_thinking_or_unknown_model_is_rejected(self, _get, _show):
         for name in ("gemma3:12b", "qwen3:4b", "made-up:1b"):
             audio = SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")

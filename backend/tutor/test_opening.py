@@ -8,7 +8,7 @@ from rest_framework.test import APITestCase
 
 from .languages import get_language
 from .models import Conversation, ModelRun
-from .services import OllamaTutor
+from .services import Tutor
 
 
 class CallStartTests(APITestCase):
@@ -16,7 +16,7 @@ class CallStartTests(APITestCase):
         user = get_user_model().objects.create_user("caller@example.com", "StrongPass123!")
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")
 
-    @patch.object(OllamaTutor, "_chat", return_value="Salut ! On parle de cuisine ou de voyages ?")
+    @patch.object(Tutor, "_chat", return_value="Salut ! On parle de cuisine ou de voyages ?")
     def test_mira_opens_with_a_written_greeting_and_topics(self, chat):
         response = self.client.post("/api/tutor/calls/start/", {"language": "fr"}, format="json")
         self.assertEqual(response.status_code, 201)
@@ -75,7 +75,7 @@ class CallListTests(APITestCase):
 
 class SpokenReviewTests(APITestCase):
     def _request(self, said):
-        from tutor.services import OllamaTutor
+        from tutor.services import Tutor
 
         user = get_user_model().objects.create_user(f"spoken{said}@example.com", "StrongPass123!")
         conversation = Conversation.objects.create(user=user, language="fr")
@@ -84,7 +84,7 @@ class SpokenReviewTests(APITestCase):
             conversation.turns.create(role="user", content=f"Réponse {n}.")
         return [
             m["content"]
-            for m in OllamaTutor()._reply_request(conversation, "chat")["messages"]
+            for m in Tutor()._reply_request(conversation, "chat")["messages"]
             if m["role"] == "system"
         ]
 
@@ -104,7 +104,7 @@ class SpokenReviewTests(APITestCase):
         self.assertFalse(any("short review" in m for m in self._request(13)))
 
     def test_mira_life_is_the_same_for_the_whole_call(self):
-        from tutor.services import mira_life
+        from tutor.prompts import mira_life
 
         self.assertEqual(mira_life(42), mira_life(42))
         self.assertNotEqual(mira_life(42), mira_life(43))
@@ -115,7 +115,7 @@ class NoSpeechTests(APITestCase):
         import httpx
         from django.core.files.uploadedfile import SimpleUploadedFile
 
-        from tutor.services import WhisperTranscriber
+        from tutor.speech import WhisperTranscriber
 
         user = get_user_model().objects.create_user("quiet@example.com", "StrongPass123!")
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")

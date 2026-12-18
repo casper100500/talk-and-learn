@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from tutor.models import Conversation
-from tutor.services import OllamaTutor
+from tutor.services import Tutor
 
 
 class Command(BaseCommand):
@@ -13,7 +13,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        tutor = OllamaTutor()
+        tutor = Tutor()
         calls = Conversation.objects.filter(completed_at__isnull=False).order_by("-completed_at")[
             : options["limit"]
         ]

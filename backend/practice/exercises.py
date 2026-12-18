@@ -9,7 +9,7 @@ import hashlib
 import random
 import re
 
-from tutor.services import normalize_text
+from tutor.corrections import normalize_text
 
 KINDS = ("gap", "order", "choose")
 GAP = "____"

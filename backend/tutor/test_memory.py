@@ -11,7 +11,7 @@ from practice.services import save_mistake
 
 from .memory import build_briefing
 from .models import Conversation, ConversationTurn
-from .services import OllamaTutor
+from .services import Tutor
 from .views import TutorFinishView, complete_conversation
 
 
@@ -62,7 +62,7 @@ class MemoryTests(APITestCase):
             "message": {"content": "Salut ! Tu es allé à la pêche ?"}
         }
 
-        OllamaTutor().reply(current)
+        Tutor().reply(current)
 
         system = post.call_args.kwargs["json"]["messages"][0]["content"]
         self.assertIn("Loves fishing for pike.", system)
@@ -84,7 +84,7 @@ class MemoryTests(APITestCase):
     def test_memory_note_is_empty_when_ollama_is_offline(self, _post):
         call = Conversation.objects.create(user=self.user, language="fr")
         ConversationTurn.objects.create(conversation=call, role="user", content="J'aime la pêche.")
-        self.assertEqual(OllamaTutor().remember(call), "")
+        self.assertEqual(Tutor().remember(call), "")
 
     def test_learner_can_see_and_forget_the_memory(self):
         self.finished_call("fr", "Talked about Chérie FM.", 1)

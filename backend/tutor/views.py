@@ -12,10 +12,10 @@ from rest_framework.views import APIView
 from learning.models import Lesson
 from practice.services import record_call_mistakes
 
+from .chat_models import chat_models, default_chat_model, review_model
 from .languages import get_language
 from .memory import recent_notes, weak_points
 from .models import Conversation, ConversationTurn, ModelRun
-from .ollama_models import chat_models, default_chat_model, review_model
 from .scoring import score_conversation
 from .serializers import (
     TutorCallStartSerializer,
@@ -24,7 +24,8 @@ from .serializers import (
     TutorTranscribeSerializer,
     TutorVoiceSerializer,
 )
-from .services import OllamaTutor, SpeechSynthesizer, WhisperTranscriber, chat_model_for
+from .services import Tutor, chat_model_for
+from .speech import SpeechSynthesizer, WhisperTranscriber
 
 
 def get_or_create_conversation(user, data, opening=None):
@@ -57,7 +58,7 @@ class TutorCallStartView(APIView):
     """Start a call while the phone shows it ringing: Mira greets the learner and suggests
     topics, written for them (memory of earlier calls, mistakes they still make)."""
 
-    tutor = OllamaTutor()
+    tutor = Tutor()
 
     def post(self, request):
         serializer = TutorCallStartSerializer(data=request.data)
@@ -177,7 +178,7 @@ def add_tutor_turn(conversation, message, tutor, defer_review=False):
 
 
 class TutorMessageView(APIView):
-    tutor = OllamaTutor()
+    tutor = Tutor()
 
     def post(self, request):
         serializer = TutorMessageSerializer(data=request.data)
@@ -231,7 +232,7 @@ class TutorTranscribeView(APIView):
 
 
 class TutorVoiceView(APIView):
-    tutor = OllamaTutor()
+    tutor = Tutor()
     transcriber = WhisperTranscriber()
 
     def post(self, request):
@@ -273,7 +274,7 @@ def review_payload(conversation):
 class TutorFinishView(APIView):
     """End a call early and return the review the learner sees after hanging up."""
 
-    tutor = OllamaTutor()
+    tutor = Tutor()
 
     def post(self, request, conversation_id):
         conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
@@ -312,8 +313,8 @@ class AiUsageView(APIView):
     """Today's online AI requests (all learners of this PC share the key) and the daily limit."""
 
     def get(self, request):
+        from .chat_models import uses_openrouter
         from .models import AiUsage
-        from .ollama_models import uses_openrouter
 
         if not uses_openrouter():
             return Response(
