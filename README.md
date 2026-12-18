@@ -1,245 +1,211 @@
 # Talk and Learn
 
-A backend-focused language-learning project with a Django REST API, PostgreSQL,
-a local Ollama tutor, and a thin Expo/React Native Android client.
+Practise speaking a foreign language on a voice call with Mira, an AI tutor. She talks
+with you like a friend, corrects you during the call, and after you say goodbye she
+gives you a review of your mistakes with a score.
 
-## Current MVP
+This is a portfolio project with a backend focus: a Django REST API, PostgreSQL, a
+speech service, and LLM features behind one provider interface. The phone app is a
+thin client.
 
-- Email registration, login, and token authentication
-- A seeded English lesson with deterministic answer checking
-- Progress attempts stored in the database
-- Persistent tutor conversations
-- Microphone recording in Expo Go with local Whisper transcription
-- Ten-turn spoken practice with audible replies, progress, transcript, and corrections
-- Ollama-backed replies with a safe fallback when Ollama is offline
-- Django Admin for managing lessons, exercises, attempts, and conversations
-- Expo Android client with authentication, lesson, and tutor screens
+## What this project demonstrates
 
-## Project layout
+- **A complete voice loop.** The phone records your answer, a local Whisper model turns
+  it into text, an LLM writes Mira's reply, and a local neural voice (Piper) speaks it.
+- **LLM output you can trust.** The end-of-call review asks a model for all mistakes as
+  structured JSON, a second request double-checks every correction, and plain code rules
+  drop "corrections" that rewrite the sentence. A review that failed is never shown as
+  "no mistakes".
+- **One interface for model providers.** Hosted models through OpenRouter (default, with
+  fallback models when one is busy) or local models through Ollama. One setting switches
+  between them.
+- **Memory between calls.** Mira gets short notes about earlier calls and the learner's
+  weak points before each reply.
+- **Practice from your own mistakes.** Saved mistakes become quizzes written for the
+  learner's level.
+- **Observable AI usage.** The model requests of a call are recorded with their
+  provider, model, response time and result, and a daily counter tracks the free
+  request limit.
+- **Standard backend engineering.** uv with a lock file, Black, isort, Flake8, mypy,
+  pytest, Swagger, Docker Compose, and GitHub Actions.
 
-```text
-backend/   Django, REST API, database models, and Ollama integration
-mobile/    Expo React Native Android/iOS client
-compose.yaml
+## How a call works
+
+```mermaid
+flowchart LR
+    Phone["Phone app<br/>(Expo / React Native)"]
+    API["Backend<br/>(Django REST)"]
+    Speech["Speech service<br/>(FastAPI: Whisper + Piper)"]
+    LLM["LLM provider<br/>(OpenRouter or Ollama)"]
+    DB[("PostgreSQL")]
+
+    Phone -- "1. recorded answer" --> API
+    API -- "2. speech to text" --> Speech
+    API -- "3. reply + should the call end?" --> LLM
+    API -- "4. text to Mira's voice" --> Speech
+    API -- "turns, reviews, mistakes" --> DB
+    API -- "5. text and audio" --> Phone
 ```
 
-## Set up a new machine
+1. The learner picks English or French and calls Mira. She opens with topic ideas.
+2. Each answer goes through the loop above. Mira corrects one clear mistake per reply,
+   in one short sentence, and keeps the conversation going.
+3. Every six answers she offers a short spoken review.
+4. The learner ends the call by saying goodbye. A model decides whether a message is a
+   goodbye; if no model answers, a short list of goodbye phrases decides.
+5. The backend writes the review and the score (accuracy, fluency, vocabulary) and saves
+   the mistakes for practice.
 
-Only three things are installed on the computer itself: Git, Docker Desktop, and
-Ollama. Everything else (Python, Node.js, PostgreSQL, Whisper, Piper, Android build
-tools) runs in Docker.
+## Quick start
 
-### macOS (Apple Silicon)
+### Requirements
+
+- Git and Docker Desktop. Nothing else is installed on the computer: Python, Node.js,
+  PostgreSQL and the speech models all run in Docker.
+- A phone with [Expo Go](https://expo.dev/go), on the same network as the computer.
+- A free [OpenRouter](https://openrouter.ai/keys) key. Without a key the app still
+  runs, but Mira only gives a marked fallback reply.
+
+### 1. Clone and configure
 
 ```sh
-# 1. Tools (Homebrew from https://brew.sh first)
-brew install git
-brew install --cask docker   # then open Docker Desktop once and let it finish starting
-brew install ollama
-brew services start ollama   # Ollama runs natively so it can use the Apple GPU (Metal)
-
-# 2. Models for the tutor
-ollama pull qwen3-vl:4b-instruct-q4_K_M
-ollama pull qwen2.5:7b
-
-# 3. Project
 git clone https://github.com/casper100500/talk-and-learn.git
 cd talk-and-learn
-docker compose up --build
+cp .env.example .env
 ```
 
-The first start downloads Docker images and the Whisper models, which takes a while.
-Check `http://127.0.0.1:8000/api/health/` once it is up.
+Open `.env` and set two values:
 
-For the physical phone in Expo Go, start Metro with the Mac's LAN address:
+- `OPENROUTER_API_KEY`: your key.
+- `EXPO_PUBLIC_API_URL`: `http://<address of this computer>:8000/api`. On a Mac,
+  `ipconfig getifaddr en0` prints the address; on Windows, use `ipconfig`.
+
+### 2. Start
 
 ```sh
-EXPO_PUBLIC_API_URL="http://$(ipconfig getifaddr en0):8000/api" docker compose up
-```
-
-Notes for the Mac:
-
-- Docker on macOS cannot use the GPU, so Whisper runs on the CPU inside Docker
-  (`WHISPER_DEVICE: cpu`). The M1 Pro CPU is still much faster than the old PC.
-- `android-build` is written for x86_64 Linux (Android SDK, `java-17-openjdk-amd64`).
-  On Apple Silicon run it under emulation:
-  `DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose --profile tools run --rm --build android-build`.
-  Not yet verified on a Mac.
-- Conversations live in `data/postgres/`, which is not in Git. To keep them, export
-  on the old machine with
-  `docker compose exec postgres pg_dump -U talk_and_learn talk_and_learn > backup.sql`
-  and load on the new one with
-  `docker compose exec -T postgres psql -U talk_and_learn talk_and_learn < backup.sql`
-  (before using the app there).
-- `.env` files are ignored by Git. Copy any local overrides by hand.
-
-### Windows
-
-Install Git, Docker Desktop (WSL 2 backend) and Ollama for Windows, pull the same two
-models, clone the repository, and run `docker compose up --build`.
-
-## Run the complete development stack
-
-On Windows, double-click `start.bat`: it starts Docker Desktop and all the containers, then
-shows the address to open in Expo Go. Use the command below after changing dependencies.
-
-The normal workflow only requires Docker Desktop and Ollama on the host. Python,
-Node.js, PostgreSQL, and Android build dependencies run in containers.
-
-```powershell
 docker compose up --build
 ```
 
-This starts PostgreSQL, local Whisper speech recognition, the Django API at `http://127.0.0.1:8000/api/`, Django
-Admin at `http://127.0.0.1:8000/admin/`, and the Expo development server on port
-`8081`. The backend connects to Ollama on the host computer through
-`host.docker.internal`.
+The first start takes several minutes: it builds the images and downloads the Whisper
+models. The stack is ready when `http://127.0.0.1:8000/api/health/` answers.
 
-PostgreSQL stores its data in `data/postgres/` inside the project folder (git-ignored),
-so Docker cleanup such as `docker system prune --volumes` does not delete conversations.
-Stop the stack before copying or backing up that folder.
+### 3. Open the app
 
-The app practises English and French. Speech recognition uses Whisper `base` for
-English and the larger, much more accurate `medium` model for French (about 8 seconds
-per answer on a 4-core CPU). The models download once into the persistent
-`whisper_models` Docker volume and load in the background when the speech service
-starts. Change `WHISPER_MODEL_FR` in `compose.yaml` to `small` for faster but less
-accurate results.
+In Expo Go on the phone, open `exp://<address of this computer>:8081`. Enter a
+nickname, pick a language, and call Mira.
 
-Mira speaks English with the phone's own voice. For French the app plays a native
-neural voice (Piper `fr_FR-siwis-medium`) from the speech service through
-`GET /api/tutor/speech/`; it downloads once into the same `whisper_models` volume on
-first use.
+### 4. Optional: an administrator
 
-### Adding a language
-
-A language is configuration, not new code. Add one entry in each place:
-
-1. `backend/tutor/languages.py`: code, name, Mira's opening and farewell lines, and
-   unambiguous goodbye phrases (the offline fallback for ending a call).
-2. `mobile/src/languages.ts`: the same code and opening, the native name, the speech
-   locale, and `voice: 'server'` unless the phone's own voice sounds native.
-3. `mobile/src/Flag.tsx`: the flag drawing.
-4. `speech/app.py`: a Whisper model in `WHISPER_MODELS` and a Piper voice in
-   `PIPER_VOICES`.
-5. `backend/learning/management/commands/seed_demo.py`: a "fix the sentence" lesson.
-6. Optional: `backend/practice/exercises.py` `CONFUSABLE` word groups, which give gap
-   exercises a third, look-alike option.
-
-Then run `makemigrations` (the language choices change) and test with real calls:
-the local models differ a lot from one language to another.
-
-Removing a language works the same way in reverse. Its calls, mistakes and lessons stay
-in the database but are hidden from the app and the progress dashboard.
-
-Create an administrator inside the backend container when needed:
-
-```powershell
+```sh
 docker compose exec backend python manage.py createsuperuser
 ```
 
-## Local Ollama tutor
+Django Admin at `http://127.0.0.1:8000/admin/` shows calls, turns, model requests,
+mistakes and lessons.
 
-Install Ollama, then download the configured model:
+## Services
 
-```powershell
-ollama pull qwen3-vl:4b-instruct-q4_K_M
-```
+| Service | Address | What it does |
+|---|---|---|
+| `backend` | `http://127.0.0.1:8000` | Django REST API, Django Admin, Swagger |
+| `speech` | internal, port 9000 | FastAPI service: Whisper (speech to text) and Piper (voice) |
+| `postgres` | internal | PostgreSQL 17 |
+| `mobile` | port 8081 | Expo development server for the phone |
+| `backend-test`, `mobile-check`, `android-build` | on request | Tests, checks and the APK build |
 
-Set `OLLAMA_MODEL` to use another installed model. If Ollama is unavailable,
-the tutor endpoint returns a clearly marked fallback reply so the rest of the
-application remains testable.
-
-## Whisper on an NVIDIA GPU (optional)
-
-On the CPU, French transcription (Whisper `medium`) takes about 10 s per answer. With an
-NVIDIA card and Docker GPU support, add this line to `.env` (`:` instead of `;` on Linux):
-
-```dotenv
-COMPOSE_FILE=compose.yaml;compose.gpu.yaml
-```
-
-and rebuild with `docker compose up -d --build speech`. On a GTX 1060 a French answer then
-takes about 1.3 s. A Mac keeps the CPU setup.
-
-## Choosing OpenRouter (default) or Ollama
-
-`LLM_PROVIDER` picks where Mira's text comes from: `openrouter` (default) or `ollama`.
-With OpenRouter, Mira uses a hosted model through [OpenRouter](https://openrouter.ai).
-The key alone does not choose a model: OpenRouter routes to whichever model id you send.
-Create a git-ignored `.env` in the project root (next to `compose.yaml`):
-
-```dotenv
-LLM_PROVIDER=openrouter
-OPENROUTER_API_KEY=sk-or-...
-OPENROUTER_MODEL=z-ai/glm-5.3:free                 # live chat (free)
-OPENROUTER_REVIEW_MODEL=z-ai/glm-5.3:free         # end-of-call corrections (free)
-```
-
-Then `docker compose up -d backend` again. Set `LLM_PROVIDER=ollama` to use the
-local models instead.
-
-Models ending in `:free` cost nothing but have a daily request limit, and their
-providers may log prompts: allow free endpoints in OpenRouter's privacy settings,
-otherwise requests fail with "No endpoints found". When a model is rate-limited,
-`OPENROUTER_FALLBACK_MODELS` are tried; if all fail, Mira's offline reply appears.
-
-## Build and install the Android app
-
-```powershell
-docker compose --profile tools run --rm --build android-build
-adb install -r artifacts\android\talk-and-learn-release.apk
-```
-
-The APK is created entirely in Docker at
-`artifacts/android/talk-and-learn-release.apk`. The configured Android emulator
-is `TalkAndLearn_API_36`; it reaches the host backend at
-`http://10.0.2.2:8000/api`.
-
-For a physical phone, build with the computer's LAN address:
-
-```powershell
-$env:EXPO_PUBLIC_API_URL = "http://192.168.1.100:8000/api"
-docker compose --profile tools run --rm --build android-build
-```
-
-Live reload: Docker Desktop on Windows sends no file-change events through the
-`./mobile` bind mount, so the `mobile` service runs Metro from a container-local
-mirror that `mobile/scripts/metro-sync.js` updates every second. Edits on Windows
-reach the phone within a few seconds without restarting Metro or clearing caches.
-
-The phone and computer must be on the same network. This MVP records one phrase
-at a time in Expo Go. A later LiveKit development build can replace it with
-lower-latency streaming audio and an animated avatar.
-
-The current APK is suitable for local testing. A Play Store release will need a
-private release signing key and an Android App Bundle (`.aab`).
+PostgreSQL keeps its data in `data/postgres/` inside the project folder (git-ignored),
+so removing the containers does not delete your calls. Stop the stack before you copy
+or back up that folder.
 
 ## API documentation
 
-With the stack running, open Swagger UI at `http://127.0.0.1:8000/swagger/`. It lists
-every endpoint. The OpenAPI schema itself is at `http://127.0.0.1:8000/api/schema/`.
+With the stack running, open Swagger UI at `http://127.0.0.1:8000/swagger/`. The OpenAPI
+schema is at `http://127.0.0.1:8000/api/schema/`.
+
+## Configuration
+
+All settings live in `.env`; `.env.example` describes each one.
+
+| Setting | Meaning |
+|---|---|
+| `EXPO_PUBLIC_API_URL` | Where the phone finds the backend |
+| `LLM_PROVIDER` | `openrouter` (default) or `ollama` |
+| `OPENROUTER_API_KEY` | Your OpenRouter key |
+| `OPENROUTER_MODEL`, `OPENROUTER_REVIEW_MODEL` | Models for the live chat and for the review |
+| `OPENROUTER_FALLBACK_MODELS` | Tried when a model is busy or rate-limited |
+
+Models ending in `:free` cost nothing but have a daily request limit, and their
+providers may log prompts. Allow free endpoints in OpenRouter's privacy settings,
+otherwise requests fail with "No endpoints found".
+
+Optional setups have their own pages:
+
+- [Local models with Ollama](docs/local-models.md)
+- [Whisper on an NVIDIA graphics card](docs/whisper-gpu.md)
+- [Android APK build, live reload, and the Windows start helper](docs/android-app.md)
+- [Adding a language](docs/adding-a-language.md)
 
 ## Development commands
 
 The backend uses `uv`, with dependencies locked in `backend/uv.lock`. The Docker image
-contains the development tools, so nothing is installed on the computer itself.
+contains the development tools.
 
 | Task | With `make` | Without `make` |
 |---|---|---|
-| Backend tests (pytest) | `make test` | `docker compose --profile tools run --rm backend-test` |
+| Start everything | `make up` | `docker compose up --build` |
+| Backend tests (pytest) | `make test` | `docker compose --profile tools run --rm --build backend-test` |
 | Black, isort, Flake8, mypy | `make lint` | see the `lint` target in the `Makefile` |
 | Format the code | `make format` | `docker compose run --rm --no-deps backend black .` |
-| Mobile type check and Expo Doctor | `make mobile-check` | `docker compose --profile tools run --rm mobile-check` |
+| Mobile type check and Expo Doctor | `make mobile-check` | `docker compose --profile tools run --rm --build mobile-check` |
 
 After changing dependencies in `backend/pyproject.toml`, update the lock file and
 rebuild:
 
-```powershell
-docker run --rm -v "${PWD}/backend:/app" -w /app ghcr.io/astral-sh/uv:python3.13-bookworm-slim uv lock
+```sh
+docker run --rm -v "$PWD/backend:/app" -w /app ghcr.io/astral-sh/uv:python3.13-bookworm-slim uv lock
 docker compose build backend
 ```
 
 GitHub Actions runs the tests and the code checks on every push to `main` and on every
 pull request.
 
+## Project layout
+
+```text
+backend/
+  accounts/     learners: a phone signs in with a nickname and gets a token
+  tutor/        calls with Mira
+    llm/          one interface, two providers (OpenRouter, Ollama)
+    prompts.py    everything the models are told
+    services.py   replies, ending a call, the review
+    corrections.py  rules that decide which corrections are real
+    memory.py     notes about earlier calls and weak points
+    speech.py     clients of the speech service
+  practice/     saved mistakes, exercises and quizzes
+  learning/     seeded lessons used to fill up practice sessions
+  config/       Django settings and URLs
+speech/         FastAPI service: Whisper and Piper
+mobile/         Expo / React Native app (TypeScript)
+docs/           optional setups
+scripts/        helper scripts
+compose.yaml
+```
+
+## Technology stack
+
+- Python 3.13, Django 6, Django REST Framework, drf-spectacular
+- PostgreSQL 17
+- FastAPI, faster-whisper, Piper
+- OpenRouter or Ollama for the language models
+- Expo, React Native, TypeScript
+- Docker Compose, uv, pytest, Black, isort, Flake8, mypy, GitHub Actions
+
+## Known limits
+
+- **Turn-based, not streaming.** Each answer is one upload and one reply. Streaming
+  audio would make the call feel more real-time.
+- **Model requests run inside the HTTP request.** The end-of-call review is a good
+  candidate for a background task queue.
+- **Swagger lists the endpoints** but does not yet describe every request and response
+  body.
+- **Development configuration only.** There is no production deployment setup.
