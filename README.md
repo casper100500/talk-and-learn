@@ -8,6 +8,13 @@ This is a portfolio project with a backend focus: a Django REST API, PostgreSQL,
 speech service, and LLM features behind one provider interface. The phone app is a
 thin client.
 
+## Demo
+
+A one-minute call with Mira: the greeting, one sentence with mistakes, her correction,
+and the review at the end. Click the picture to watch the video.
+
+[<img src="docs/images/demo-poster.jpg" alt="Watch the demo: a call with Mira" width="240">](docs/media/talk-and-learn-demo.mp4)
+
 ## What this project demonstrates
 
 - **A complete voice loop.** The phone records your answer, a local Whisper model turns
