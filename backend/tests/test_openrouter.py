@@ -6,7 +6,6 @@ import httpx
 import pytest
 
 from tutor.chat_models import chat_models
-from tutor.llm import openrouter
 from tutor.models import Conversation
 from tutor.services import Tutor, chat_model_for
 
@@ -47,7 +46,6 @@ def openrouter_settings(settings):
     """Switch the provider to OpenRouter with test models and a test key."""
     for name, value in OPENROUTER.items():
         setattr(settings, name, value)
-    openrouter._busy_until.clear()
 
 
 @pytest.fixture

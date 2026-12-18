@@ -2,8 +2,15 @@
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
+
+
+@pytest.fixture(autouse=True)
+def empty_cache():
+    """Start every test with an empty cache (busy models, the list of free models)."""
+    cache.clear()
 
 
 @pytest.fixture

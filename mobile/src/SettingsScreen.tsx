@@ -10,37 +10,30 @@ import { Flag } from './Flag';
 import { strings } from './i18n';
 import { LANGUAGES, PracticeLanguage } from './languages';
 import { colors, styles } from './theme';
-import { AiUsage, ChatModels, Level, User } from './types';
+import { AiStatus, Level, User } from './types';
 import * as SecureStore from 'expo-secure-store';
 import { modelLabel } from './ModelPicker';
-import { DETAILS_KEY, MODEL_KEY } from './TutorScreen';
+import { DETAILS_KEY } from './TutorScreen';
 
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced'];
 const NATIVE = ['uk', 'ru', 'en', 'fr'];
 
-/** Level per practice language (how Mira speaks, how hard quizzes are), own language, AI usage. */
+/** Level per practice language (how Mira speaks, how hard quizzes are), own language, Mira's AI. */
 export function SettingsScreen({ token, language, onExit }: { token: string; language: PracticeLanguage; onExit: () => void }) {
   const insets = useSafeAreaInsets();
   const t = strings(language.code);
   const [user, setUser] = useState<User>();
-  const [usage, setUsage] = useState<AiUsage>();
+  const [ai, setAi] = useState<AiStatus>();
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
-  const [models, setModels] = useState<ChatModels>();
-  const [model, setModel] = useState('');
   const [details, setDetails] = useState(false);
   const textSize = useTextSize();
   const [speed, setSpeed] = useState<VoiceSpeed>(getVoiceSpeed());
 
   useEffect(() => {
     api<User>('/auth/me/', {}, token).then((me) => { setUser(me); setName(me.needs_name ? '' : me.first_name); }).catch((reason) => setError(String(reason?.message ?? reason)));
-    api<AiUsage>('/tutor/usage/', {}, token).then(setUsage).catch(() => undefined);
-    Promise.all([api<ChatModels>('/tutor/models/', {}, token), SecureStore.getItemAsync(MODEL_KEY).catch(() => null)])
-      .then(([available, saved]) => {
-        setModels(available);
-        setModel(available.models.some((m) => m.name === saved) ? saved! : available.default);
-      })
-      .catch(() => undefined);
+    api<AiStatus>('/tutor/ai/', {}, token).then(setAi).catch(() => undefined);
     SecureStore.getItemAsync(DETAILS_KEY).then((value) => setDetails(value === 'on')).catch(() => undefined);
   }, [token]);
 
@@ -51,6 +44,17 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
       .then(setUser)
       .catch((reason) => setError(String(reason?.message ?? reason)));
   }
+
+  /** Ask the backend to test the AI now; with free models it also looks for one that answers. */
+  function checkAi() {
+    setChecking(true);
+    api<AiStatus>('/tutor/ai/check/', { method: 'POST' }, token)
+      .then(setAi)
+      .catch((reason) => setError(String(reason?.message ?? reason)))
+      .finally(() => setChecking(false));
+  }
+
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
@@ -156,24 +160,6 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
           </View>
         )}
 
-        {models && models.models.length > 1 && (
-          <View style={s.block}>
-            <Text style={s.label}>{t.aiModel}</Text>
-            {models.models.map((m) => (
-              <Pressable
-                key={m.name}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: model === m.name }}
-                onPress={() => { setModel(m.name); SecureStore.setItemAsync(MODEL_KEY, m.name).catch(() => undefined); }}
-                style={[s.choice, model === m.name && s.choiceOn]}
-              >
-                <View style={[s.radio, model === m.name && s.radioOn]} />
-                <Text style={[s.choiceText, styles.flex, model === m.name && s.choiceTextOn]} numberOfLines={1}>{modelLabel(m.name)}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-
         <View style={s.block}>
           <Pressable
             accessibilityRole="switch"
@@ -189,14 +175,53 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
           </Pressable>
         </View>
 
-        {usage && (
+        {ai && (
           <View style={s.block}>
-            <Text style={s.label}>{t.usageTitle}</Text>
-            {usage.requests !== null ? (
-              <Text style={s.usage}>{usage.requests}{usage.daily_limit ? <Text style={s.hint}> / ~{usage.daily_limit}</Text> : null}</Text>
+            <Text style={s.label}>{t.aiTitle}</Text>
+            <View style={s.card}>
+              <View style={s.row}>
+                <Text style={s.rowName}>{t.aiProvider}</Text>
+                <Text style={s.rowValue}>{t.aiProviders[ai.provider]}{ai.automatic ? `, ${t.aiFreeModels}` : ''}</Text>
+              </View>
+              <View style={s.row}>
+                <Text style={s.rowName}>{t.aiModelNow}</Text>
+                <Text style={s.rowValue} numberOfLines={2}>{ai.model ? modelLabel(ai.model) : t.aiNoModelYet}</Text>
+              </View>
+              {ai.last_answer_ms !== null ? (
+                <View style={s.row}>
+                  <Text style={s.rowName}>{t.aiLastAnswer}</Text>
+                  <Text style={s.rowValue}>{t.aiSeconds(ai.last_answer_ms)}</Text>
+                </View>
+              ) : null}
+              {ai.free_models !== null && ai.free_models_checked_at ? (
+                <View style={s.row}>
+                  <Text style={s.rowName}>{t.aiFreeList}</Text>
+                  <Text style={s.rowValue}>{t.aiFreeListAt(ai.free_models, clock(ai.free_models_checked_at))}</Text>
+                </View>
+              ) : null}
+              {ai.requests_today !== null ? (
+                <View style={s.row}>
+                  <Text style={s.rowName}>{t.aiRequests}</Text>
+                  <Text style={s.rowValue}>{t.aiRequestsOf(ai.requests_today, ai.daily_limit)}</Text>
+                </View>
+              ) : null}
+            </View>
+            {ai.refused_today > 0 ? <Text style={[s.hint, { color: '#C2410C' }]}>{t.busy(ai.refused_today)}</Text> : null}
+            {ai.check ? (
+              <Text style={[s.result, !ai.check.ok && s.resultBad]}>
+                {ai.check.ok ? t.aiCheckOk(modelLabel(ai.check.model), ai.check.latency_ms) : t.aiCheckFailed}
+              </Text>
             ) : null}
-            {usage.rate_limited > 0 ? <Text style={[s.hint, { color: '#C2410C' }]}>{t.busy(usage.rate_limited)}</Text> : null}
-            <Text style={s.hint}>{t.usageNote(usage.daily_limit)}</Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={checking}
+              onPress={checkAi}
+              style={({ pressed }) => [s.check, (pressed || checking) && s.checkMuted]}
+            >
+              {checking ? <ActivityIndicator color={colors.purple} /> : null}
+              <Text style={s.checkText}>{checking ? t.aiChecking : ai.provider === 'openrouter' ? t.aiCheck : t.aiCheckLocal}</Text>
+            </Pressable>
+            <Text style={s.hint}>{t.aiNote}</Text>
           </View>
         )}
       </ScrollView>
@@ -223,5 +248,13 @@ const s = StyleSheet.create({
   hint: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { minHeight: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: '#FFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  usage: { color: colors.purple, fontSize: 28, fontWeight: '900' },
+  card: { backgroundColor: '#FFF', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  rowName: { color: colors.muted, fontSize: 14, flexShrink: 0 },
+  rowValue: { color: colors.ink, fontSize: 15, fontWeight: '700', flex: 1, textAlign: 'right' },
+  result: { color: colors.green, backgroundColor: '#E8F5EF', fontSize: 14, fontWeight: '700', padding: 10, borderRadius: 10 },
+  resultBad: { color: '#A33232', backgroundColor: '#FCECEC' },
+  check: { flexDirection: 'row', gap: 10, minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: colors.purple, backgroundColor: colors.purpleSoft, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  checkMuted: { opacity: 0.6 },
+  checkText: { color: colors.purple, fontSize: 15, fontWeight: '800' },
 });

@@ -151,6 +151,34 @@ class AiUsageSerializer(serializers.Serializer):
     daily_limit = serializers.IntegerField(allow_null=True)
 
 
+class AiCheckSerializer(serializers.Serializer):
+    """The result of the last "check now"."""
+
+    ok = serializers.BooleanField()
+    model = serializers.CharField(allow_blank=True)
+    error = serializers.CharField(allow_blank=True)
+    latency_ms = serializers.IntegerField()
+    checked_at = serializers.DateTimeField()
+
+
+class AiStatusSerializer(serializers.Serializer):
+    provider = serializers.ChoiceField(choices=("openrouter", "ollama"))
+    automatic = serializers.BooleanField(
+        help_text="True when the backend picks a free model by itself (OPENROUTER_MODEL=auto)."
+    )
+    model = serializers.CharField(allow_blank=True, help_text="The model in use now.")
+    last_answer_ms = serializers.IntegerField(allow_null=True)
+    last_answer_at = serializers.DateTimeField(allow_null=True)
+    free_models = serializers.IntegerField(
+        allow_null=True, help_text="How many free models OpenRouter lists."
+    )
+    free_models_checked_at = serializers.DateTimeField(allow_null=True)
+    requests_today = serializers.IntegerField(allow_null=True)
+    refused_today = serializers.IntegerField()
+    daily_limit = serializers.IntegerField(allow_null=True)
+    check = AiCheckSerializer(allow_null=True)
+
+
 class CallSummarySerializer(serializers.Serializer):
     id = serializers.IntegerField()
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES)

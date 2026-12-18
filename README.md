@@ -16,9 +16,11 @@ thin client.
   structured JSON, a second request double-checks every correction, and plain code rules
   drop "corrections" that rewrite the sentence. A review that failed is never shown as
   "no mistakes".
-- **One interface for model providers.** Hosted models through OpenRouter (default, with
-  fallback models when one is busy) or local models through Ollama. One setting switches
-  between them.
+- **One interface for model providers.** Hosted models through OpenRouter (default) or
+  local models through Ollama. One setting switches between them.
+- **Free models that take care of themselves.** The backend finds a free OpenRouter model
+  that answers, moves on at once when one is busy, and keeps a hard time limit on every
+  request.
 - **Memory between calls.** Mira gets short notes about earlier calls and the learner's
   weak points before each reply.
 - **Practice from your own mistakes.** Saved mistakes become quizzes written for the
@@ -133,8 +135,15 @@ All settings live in `.env`; `.env.example` describes each one.
 | `EXPO_PUBLIC_API_URL` | Where the phone finds the backend |
 | `LLM_PROVIDER` | `openrouter` (default) or `ollama` |
 | `OPENROUTER_API_KEY` | Your OpenRouter key |
-| `OPENROUTER_MODEL`, `OPENROUTER_REVIEW_MODEL` | Models for the live chat and for the review |
-| `OPENROUTER_FALLBACK_MODELS` | Tried when a model is busy or rate-limited |
+| `OPENROUTER_MODEL`, `OPENROUTER_REVIEW_MODEL` | `auto` (default), or one model id for the live chat and for the review |
+| `OPENROUTER_FALLBACK_MODELS` | Preferred models, tried first and in this order |
+
+Free models are often busy, and sometimes one stops being free. With `auto` the backend
+reads the list of free models from OpenRouter, asks the preferred ones first, moves on
+at once when a model refuses, and skips that model for five minutes. The end-of-call
+review uses only the preferred models. In the app, Settings shows the provider, the
+model in use and today's requests, with a button that runs this check on request. The
+learner never picks a model; that is a server setting.
 
 Models ending in `:free` cost nothing but have a daily request limit, and their
 providers may log prompts. Allow free endpoints in OpenRouter's privacy settings,

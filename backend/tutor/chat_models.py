@@ -9,6 +9,8 @@ from time import monotonic
 import httpx
 from django.conf import settings
 
+from .llm.openrouter import AUTO, AUTO_REVIEW
+
 CACHE_SECONDS = 30
 
 
@@ -21,7 +23,14 @@ def default_chat_model() -> str:
 
 
 def review_model() -> str:
-    return settings.OPENROUTER_REVIEW_MODEL if uses_openrouter() else settings.OLLAMA_REVIEW_MODEL
+    if not uses_openrouter():
+        return settings.OLLAMA_REVIEW_MODEL
+    # Automatic mode: the review picks only among the preferred models.
+    return (
+        AUTO_REVIEW
+        if settings.OPENROUTER_REVIEW_MODEL == AUTO
+        else settings.OPENROUTER_REVIEW_MODEL
+    )
 
 
 def _openrouter_models() -> list[dict]:

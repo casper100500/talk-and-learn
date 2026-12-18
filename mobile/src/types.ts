@@ -165,6 +165,24 @@ export type Quiz =
   | { kind: 'choice'; level: Level; items: ChoiceItem[] }
   | { kind: 'build'; level: Level; items: BuildItem[] };
 
+/** What Settings shows about Mira's AI; the backend picks the model, the learner does not. */
+export type AiStatus = {
+  provider: 'openrouter' | 'ollama';
+  /** True when the backend finds a free model by itself. */
+  automatic: boolean;
+  model: string;
+  last_answer_ms: number | null;
+  last_answer_at: string | null;
+  /** How many free models OpenRouter lists; null when not in automatic mode. */
+  free_models: number | null;
+  free_models_checked_at: string | null;
+  requests_today: number | null;
+  refused_today: number;
+  daily_limit: number | null;
+  /** The result of the last "check now". */
+  check: { ok: boolean; model: string; error: string; latency_ms: number; checked_at: string } | null;
+};
+
 /** Today's online AI requests, shared by every learner of the PC. */
 export type AiUsage = {
   provider: 'openrouter' | 'ollama';

@@ -120,6 +120,24 @@ const en = {
     ? `Free AI service: about ${limit} requests a day, shared by everyone using this PC. A call turn uses 2, a review 3, a quiz 1.`
     : 'Mira runs on this PC (no daily limit).',
   busy: (n: number) => `${n} refused as busy today`,
+  aiTitle: 'Mira’s AI',
+  aiProvider: 'Provider',
+  aiProviders: { openrouter: 'OpenRouter (online)', ollama: 'Ollama (on this PC)' } as Record<string, string>,
+  aiFreeModels: 'free models',
+  aiModelNow: 'Model now',
+  aiNoModelYet: 'chosen at the next call',
+  aiLastAnswer: 'Last answer',
+  aiSeconds: (ms: number) => `${(ms / 1000).toFixed(1)} s`,
+  aiFreeList: 'Free models listed',
+  aiFreeListAt: (count: number, time: string) => `${count}, checked at ${time}`,
+  aiRequests: 'Requests today',
+  aiRequestsOf: (used: number, limit: number | null) => limit ? `${used} of about ${limit}` : `${used}`,
+  aiCheck: 'Check free models now',
+  aiCheckLocal: 'Check the AI now',
+  aiChecking: 'Checking…',
+  aiCheckOk: (model: string, ms: number) => `Now using ${model}. It answered in ${(ms / 1000).toFixed(1)} s.`,
+  aiCheckFailed: 'No model answered right now. Try again later.',
+  aiNote: 'The model is chosen on the PC, not in the app.',
 };
 
 type Strings = typeof en;
@@ -247,6 +265,24 @@ const fr: Strings = {
     ? `Service IA gratuit : environ ${limit} requêtes par jour, partagées par tous sur ce PC. Un tour d'appel en utilise 2, un bilan 3, un quiz 1.`
     : 'Mira tourne sur ce PC (pas de limite par jour).',
   busy: (n) => `${n} refusée${n === 1 ? '' : 's'} (service occupé)`,
+  aiTitle: 'L’IA de Mira',
+  aiProvider: 'Fournisseur',
+  aiProviders: { openrouter: 'OpenRouter (en ligne)', ollama: 'Ollama (sur ce PC)' },
+  aiFreeModels: 'modèles gratuits',
+  aiModelNow: 'Modèle actuel',
+  aiNoModelYet: 'choisi au prochain appel',
+  aiLastAnswer: 'Dernière réponse',
+  aiSeconds: (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`,
+  aiFreeList: 'Modèles gratuits listés',
+  aiFreeListAt: (count, time) => `${count}, vérifié à ${time}`,
+  aiRequests: "Requêtes aujourd'hui",
+  aiRequestsOf: (used, limit) => limit ? `${used} sur environ ${limit}` : `${used}`,
+  aiCheck: 'Vérifier les modèles gratuits',
+  aiCheckLocal: "Vérifier l'IA",
+  aiChecking: 'Vérification…',
+  aiCheckOk: (model, ms) => `Modèle utilisé : ${model}. Réponse en ${(ms / 1000).toFixed(1).replace('.', ',')} s.`,
+  aiCheckFailed: "Aucun modèle n'a répondu. Réessayez plus tard.",
+  aiNote: "Le modèle est choisi sur le PC, pas dans l'application.",
 };
 
 const STRINGS: Record<LanguageCode, Strings> = { en, fr };
