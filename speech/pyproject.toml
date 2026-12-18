@@ -1,0 +1,23 @@
+[project]
+name = "talk-and-learn-speech"
+version = "0.1.0"
+description = "Speech service of Talk and Learn: Whisper (speech to text) and Piper (text to voice)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "av>=11,<19",
+    "fastapi>=0.128,<0.129",
+    "faster-whisper>=1.2,<1.3",
+    "piper-tts>=1.8,<1.9",
+    "python-multipart>=0.0.20,<0.1",
+    "uvicorn[standard]>=0.38,<0.39",
+]
+
+[project.optional-dependencies]
+# NVIDIA GPU build (compose.gpu.yaml): CUDA 12 cuBLAS and cuDNN 9 for faster-whisper.
+gpu = [
+    "nvidia-cublas-cu12>=12.4,<13",
+    "nvidia-cudnn-cu12>=9,<10",
+]
+
+[tool.uv]
+package = false
