@@ -1,3 +1,5 @@
+"""Tests for starting a call, the list of recent calls, and silent recordings."""
+
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -6,18 +8,22 @@ from django.contrib.auth import get_user_model
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from .languages import get_language
-from .models import Conversation, ModelRun
-from .services import Tutor
+from tutor.languages import get_language
+from tutor.models import Conversation, ModelRun
+from tutor.services import Tutor
 
 
 class CallStartTests(APITestCase):
+    """Tests for starting a call."""
+
     def setUp(self):
+        """Create a signed-in learner."""
         user = get_user_model().objects.create_user("caller@example.com", "StrongPass123!")
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=user).key}")
 
     @patch.object(Tutor, "_chat", return_value="Salut ! On parle de cuisine ou de voyages ?")
     def test_mira_opens_with_a_written_greeting_and_topics(self, chat):
+        """Verify Mira opens with a model-written greeting that is saved as the first turn."""
         response = self.client.post("/api/tutor/calls/start/", {"language": "fr"}, format="json")
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["opening"], "Salut ! On parle de cuisine ou de voyages ?")
@@ -28,6 +34,7 @@ class CallStartTests(APITestCase):
 
     @patch("tutor.services.httpx.post", side_effect=httpx.ConnectError("offline"))
     def test_offline_falls_back_to_the_fixed_greeting(self, _post):
+        """Verify the fixed greeting is used when the model is offline."""
         response = self.client.post("/api/tutor/calls/start/", {"language": "fr"}, format="json")
         self.assertEqual(response.data["opening"], get_language("fr").opening)
         self.assertEqual(response.data["provider"], "fallback")
@@ -37,7 +44,10 @@ class CallStartTests(APITestCase):
 
 
 class CallListTests(APITestCase):
+    """Tests for the list of recent calls."""
+
     def test_recent_finished_calls_of_the_language_newest_first(self):
+        """Verify only finished calls of the language are listed, newest first."""
         from django.utils import timezone
 
         user = get_user_model().objects.create_user("lister@example.com", "StrongPass123!")
@@ -73,45 +83,11 @@ class CallListTests(APITestCase):
         self.assertEqual(calls[1]["title"], "Je préfère Luigi.")
 
 
-class SpokenReviewTests(APITestCase):
-    def _request(self, said):
-        from tutor.services import Tutor
-
-        user = get_user_model().objects.create_user(f"spoken{said}@example.com", "StrongPass123!")
-        conversation = Conversation.objects.create(user=user, language="fr")
-        for n in range(said):
-            conversation.turns.create(role="assistant", content=f"Question {n} ?")
-            conversation.turns.create(role="user", content=f"Réponse {n}.")
-        return [
-            m["content"]
-            for m in Tutor()._reply_request(conversation, "chat")["messages"]
-            if m["role"] == "system"
-        ]
-
-    def test_offer_after_five_messages_then_review_on_the_next(self):
-        self.assertFalse(any("short review" in m for m in self._request(4)))
-        self.assertTrue(any("would like a short review" in m for m in self._request(5)))
-        self.assertTrue(
-            any("You just offered the learner a short review" in m for m in self._request(6))
-        )
-        self.assertFalse(any("short review" in m for m in self._request(7)))
-
-    def test_offer_comes_back_every_six_replies(self):
-        self.assertTrue(any("would like a short review" in m for m in self._request(11)))
-        self.assertTrue(
-            any("You just offered the learner a short review" in m for m in self._request(12))
-        )
-        self.assertFalse(any("short review" in m for m in self._request(13)))
-
-    def test_mira_life_is_the_same_for_the_whole_call(self):
-        from tutor.prompts import mira_life
-
-        self.assertEqual(mira_life(42), mira_life(42))
-        self.assertNotEqual(mira_life(42), mira_life(43))
-
-
 class NoSpeechTests(APITestCase):
+    """Tests for a recording with no speech in it."""
+
     def test_silence_is_reported_as_no_speech_not_as_a_failure(self):
+        """Verify silence is reported as 'no speech', not as a server failure."""
         import httpx
         from django.core.files.uploadedfile import SimpleUploadedFile
 

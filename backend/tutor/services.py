@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from time import perf_counter
 
 import httpx
+from django.db import connections
 from django.utils import timezone
 
 from .chat_models import default_chat_model, review_model, uses_openrouter
@@ -80,6 +81,18 @@ def chat_model_for(conversation: Conversation) -> str:
     return default_chat_model()
 
 
+def in_worker_thread(function, *args):
+    """Run a function in a worker thread, then close the database connection it opened.
+
+    Django keeps one connection per thread and only closes it at the end of a request,
+    which a worker thread never reaches.
+    """
+    try:
+        return function(*args)
+    finally:
+        connections.close_all()
+
+
 class Tutor:
     """Mira: her replies during a call, the end-of-call decision, and the review."""
 
@@ -149,8 +162,8 @@ class Tutor:
         end_request = self._end_request(conversation, message)
         reply_request = self._reply_request(conversation, "chat")
         with ThreadPoolExecutor(max_workers=2) as pool:
-            decision_future = pool.submit(self._decide, end_request)
-            reply_future = pool.submit(self._reply_from, reply_request)
+            decision_future = pool.submit(in_worker_thread, self._decide, end_request)
+            reply_future = pool.submit(in_worker_thread, self._reply_from, reply_request)
             decision, reply = decision_future.result(), reply_future.result()
         return decision, None if decision.end else reply
 
@@ -519,7 +532,8 @@ class Tutor:
                 return {"summary": "", "title": ""}
 
         with ThreadPoolExecutor(max_workers=2) as pool:  # the summary does not wait for the review
-            review_future, overview_future = pool.submit(review), pool.submit(summarise)
+            review_future = pool.submit(in_worker_thread, review)
+            overview_future = pool.submit(in_worker_thread, summarise)
             corrections, overview = review_future.result(), overview_future.result()
         if corrections is None:
             # Never present a failed review as "no mistakes".
