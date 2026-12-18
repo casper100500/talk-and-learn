@@ -16,11 +16,13 @@ services:
 
   backend:
     build: ./backend
+    # Four workers: a slow LLM request in one of them does not hold back the other requests.
+    # After a change in the backend code, run: docker compose restart backend
     command: >
       sh -c "python manage.py migrate &&
              python manage.py seed_demo &&
-             uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload
-             --reload-exclude 'tests/*' --timeout-graceful-shutdown 5"
+             uvicorn config.asgi:application --host 0.0.0.0 --port 8000
+             --workers 4 --timeout-graceful-shutdown 5"
     environment:
       DJANGO_SECRET_KEY: local-docker-development-key
       DJANGO_DEBUG: "true"
