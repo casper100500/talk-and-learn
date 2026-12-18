@@ -34,39 +34,7 @@ thin client.
 A call has three parts: Mira greets the learner, they talk until the learner says
 goodbye, and then the review is written.
 
-```mermaid
-sequenceDiagram
-    actor Phone as Learner<br/>(phone app)
-    participant API as Backend<br/>(Django REST)
-    participant LLM as LLM<br/>(OpenRouter or Ollama)
-    participant Speech as Speech service<br/>(Whisper + Piper)
-    participant DB as PostgreSQL
-
-    Note over Phone,DB: 1. Mira greets the learner
-    Phone->>API: start a call
-    API->>LLM: write a greeting with topic ideas
-    LLM-->>API: greeting
-    API->>Speech: text to voice
-    API-->>Phone: Mira's greeting
-
-    Note over Phone,DB: 2. They talk
-    loop until the learner says goodbye
-        Phone->>API: recorded answer
-        API->>Speech: voice to text
-        Speech-->>API: the learner's words
-        API->>LLM: write Mira's reply
-        LLM-->>API: reply
-        API->>DB: save both turns
-        API->>Speech: text to voice
-        API-->>Phone: Mira's reply
-    end
-
-    Note over Phone,DB: 3. The review
-    API->>LLM: find the mistakes, then double-check them
-    LLM-->>API: corrections
-    API->>DB: save review, score and mistakes
-    API-->>Phone: review and score
-```
+![How a call works: Mira greets the learner, they talk, then the review is written](docs/images/call-flow.svg)
 
 The phone talks only to the backend. The backend calls the LLM, the speech service and
 the database.
