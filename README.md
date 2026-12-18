@@ -215,24 +215,31 @@ lower-latency streaming audio and an animated avatar.
 The current APK is suitable for local testing. A Play Store release will need a
 private release signing key and an Android App Bundle (`.aab`).
 
-## API endpoints
+## API documentation
 
-```text
-GET  /api/health/
-POST /api/auth/register/
-POST /api/auth/login/
-POST /api/auth/logout/
-GET  /api/auth/me/
-GET  /api/lessons/
-GET  /api/lessons/{id}/
-POST /api/lessons/{id}/answer/
-POST /api/tutor/messages/
-```
+With the stack running, open Swagger UI at `http://127.0.0.1:8000/swagger/`. It lists
+every endpoint. The OpenAPI schema itself is at `http://127.0.0.1:8000/api/schema/`.
 
-## Tests
+## Development commands
+
+The backend uses `uv`, with dependencies locked in `backend/uv.lock`. The Docker image
+contains the development tools, so nothing is installed on the computer itself.
+
+| Task | With `make` | Without `make` |
+|---|---|---|
+| Backend tests (pytest) | `make test` | `docker compose --profile tools run --rm backend-test` |
+| Black, isort, Flake8, mypy | `make lint` | see the `lint` target in the `Makefile` |
+| Format the code | `make format` | `docker compose run --rm --no-deps backend black .` |
+| Mobile type check and Expo Doctor | `make mobile-check` | `docker compose --profile tools run --rm mobile-check` |
+
+After changing dependencies in `backend/pyproject.toml`, update the lock file and
+rebuild:
 
 ```powershell
-docker compose --profile tools run --rm backend-test
-docker compose --profile tools run --rm mobile-check
+docker run --rm -v "${PWD}/backend:/app" -w /app ghcr.io/astral-sh/uv:python3.13-bookworm-slim uv lock
+docker compose build backend
 ```
+
+GitHub Actions runs the tests and the code checks on every push to `main` and on every
+pull request.
 

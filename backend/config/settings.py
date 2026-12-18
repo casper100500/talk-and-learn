@@ -1,7 +1,6 @@
 import os
 from pathlib import Path
 
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-local-development-key")
@@ -22,6 +21,8 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "rest_framework.authtoken",
+    "drf_spectacular",
+    "drf_spectacular_sidecar",
     "accounts",
     "learning",
     "tutor",
@@ -96,6 +97,18 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
     ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Talk and Learn API",
+    "DESCRIPTION": "Spoken language practice with Mira, an AI tutor: calls, reviews, "
+    "practice quizzes and progress.",
+    "VERSION": "0.1.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    # Swagger UI files are served from the sidecar package, so the page works offline.
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
 }
 
 CORS_ALLOW_ALL_ORIGINS = DEBUG
@@ -135,5 +148,6 @@ OPENROUTER_FALLBACK_MODELS = [
     if m.strip()
 ]
 # Extra comma-separated OpenRouter ids the learner may pick in a call.
-OPENROUTER_CHAT_MODELS = [m.strip() for m in os.getenv("OPENROUTER_CHAT_MODELS", "").split(",") if m.strip()]
-
+OPENROUTER_CHAT_MODELS = [
+    m.strip() for m in os.getenv("OPENROUTER_CHAT_MODELS", "").split(",") if m.strip()
+]

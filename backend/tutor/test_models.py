@@ -12,13 +12,35 @@ from .models import Conversation, ModelRun
 from .views import TutorVoiceView
 
 GB = 1024**3
-TAGS = {"models": [
-    {"name": "qwen3-vl:4b-instruct-q4_K_M", "size": int(3.1 * GB), "details": {"family": "qwen3vl", "parameter_size": "4.4B"}},
-    {"name": "gemma3:4b", "size": int(3.1 * GB), "details": {"family": "gemma3", "parameter_size": "3.9B"}},
-    {"name": "gemma3:12b", "size": int(7.6 * GB), "details": {"family": "gemma3", "parameter_size": "12.2B"}},
-    {"name": "nomic-embed-text:latest", "size": int(0.3 * GB), "details": {"family": "nomic-bert"}},
-    {"name": "qwen3:4b", "size": int(2.3 * GB), "details": {"family": "qwen3", "parameter_size": "4.0B"}},
-]}
+TAGS = {
+    "models": [
+        {
+            "name": "qwen3-vl:4b-instruct-q4_K_M",
+            "size": int(3.1 * GB),
+            "details": {"family": "qwen3vl", "parameter_size": "4.4B"},
+        },
+        {
+            "name": "gemma3:4b",
+            "size": int(3.1 * GB),
+            "details": {"family": "gemma3", "parameter_size": "3.9B"},
+        },
+        {
+            "name": "gemma3:12b",
+            "size": int(7.6 * GB),
+            "details": {"family": "gemma3", "parameter_size": "12.2B"},
+        },
+        {
+            "name": "nomic-embed-text:latest",
+            "size": int(0.3 * GB),
+            "details": {"family": "nomic-bert"},
+        },
+        {
+            "name": "qwen3:4b",
+            "size": int(2.3 * GB),
+            "details": {"family": "qwen3", "parameter_size": "4.0B"},
+        },
+    ]
+}
 CAPABILITIES = {
     "qwen3-vl:4b-instruct-q4_K_M": ["completion", "vision", "tools"],
     "gemma3:4b": ["completion", "vision"],
@@ -80,7 +102,9 @@ class ChatModelTests(APITestCase):
         post.side_effect = ollama
         audio = SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")
         response = self.client.post(
-            "/api/tutor/voice/", {"audio": audio, "language": "fr", "model": "gemma3:4b"}, format="multipart"
+            "/api/tutor/voice/",
+            {"audio": audio, "language": "fr", "model": "gemma3:4b"},
+            format="multipart",
         )
 
         self.assertEqual(response.status_code, 201)
@@ -97,6 +121,8 @@ class ChatModelTests(APITestCase):
     def test_too_large_thinking_or_unknown_model_is_rejected(self, _get, _show):
         for name in ("gemma3:12b", "qwen3:4b", "made-up:1b"):
             audio = SimpleUploadedFile("a.m4a", b"fake", content_type="audio/mp4")
-            response = self.client.post("/api/tutor/voice/", {"audio": audio, "model": name}, format="multipart")
+            response = self.client.post(
+                "/api/tutor/voice/", {"audio": audio, "model": name}, format="multipart"
+            )
             self.assertEqual(response.status_code, 400)
             self.assertIn("model", response.data)

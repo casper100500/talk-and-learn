@@ -96,10 +96,9 @@ services:
   backend-test:
     profiles: ["tools"]
     build: ./backend
-    command: python manage.py test accounts learning tutor practice
+    command: pytest
     environment:
       DJANGO_SECRET_KEY: local-container-test-key
-      LLM_PROVIDER: ollama  # the existing tutor tests mock Ollama; OpenRouter has its own tests
       DB_ENGINE: postgresql
       POSTGRES_DB: talk_and_learn
       POSTGRES_USER: talk_and_learn

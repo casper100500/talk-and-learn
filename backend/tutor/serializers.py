@@ -17,7 +17,9 @@ class TutorMessageSerializer(serializers.Serializer):
     conversation_id = serializers.IntegerField(required=False)
     lesson_id = serializers.IntegerField(required=False)
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
-    model = serializers.CharField(max_length=100, required=False, allow_blank=True, validators=[validate_chat_model])
+    model = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, validators=[validate_chat_model]
+    )
 
 
 class TutorSpeechSerializer(serializers.Serializer):
@@ -36,10 +38,13 @@ class TutorVoiceSerializer(serializers.Serializer):
     conversation_id = serializers.IntegerField(required=False)
     lesson_id = serializers.IntegerField(required=False)
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
-    model = serializers.CharField(max_length=100, required=False, allow_blank=True, validators=[validate_chat_model])
-
+    model = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, validators=[validate_chat_model]
+    )
 
 
 class TutorCallStartSerializer(serializers.Serializer):
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
-    model = serializers.CharField(max_length=100, required=False, allow_blank=True, validators=[validate_chat_model])
+    model = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, validators=[validate_chat_model]
+    )

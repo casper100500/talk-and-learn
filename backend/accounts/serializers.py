@@ -3,7 +3,6 @@ from rest_framework import serializers
 
 from .models import User
 
-
 # First names that mean "not asked yet" (the development session's placeholder).
 UNNAMED = ("", "Learner")
 
@@ -59,4 +58,3 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError("This account is disabled.")
         attrs["user"] = user
         return attrs
-

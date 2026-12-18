@@ -21,5 +21,12 @@ class ConversationAdmin(admin.ModelAdmin):
 class ModelRunAdmin(admin.ModelAdmin):
     list_display = ("provider", "model", "success", "latency_ms", "created_at")
     list_filter = ("provider", "success", "model")
-    readonly_fields = ("conversation", "provider", "model", "latency_ms", "success", "error", "created_at")
-
+    readonly_fields = (
+        "conversation",
+        "provider",
+        "model",
+        "latency_ms",
+        "success",
+        "error",
+        "created_at",
+    )

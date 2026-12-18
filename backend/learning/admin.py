@@ -22,4 +22,3 @@ class AttemptAdmin(admin.ModelAdmin):
     list_filter = ("is_correct", "created_at")
     search_fields = ("user__email", "answer")
     readonly_fields = ("user", "exercise", "answer", "is_correct", "created_at")
-

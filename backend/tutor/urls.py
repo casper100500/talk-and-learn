@@ -14,7 +14,6 @@ from .views import (
     TutorVoiceView,
 )
 
-
 urlpatterns = [
     path("models/", TutorModelsView.as_view(), name="tutor-models"),
     path("memory/", TutorMemoryView.as_view(), name="tutor-memory"),
@@ -25,6 +24,14 @@ urlpatterns = [
     path("speech/", TutorSpeechView.as_view(), name="tutor-speech"),
     path("usage/", AiUsageView.as_view(), name="ai-usage"),
     path("conversations/", TutorCallListView.as_view(), name="tutor-calls"),
-    path("conversations/<int:conversation_id>/", TutorConversationView.as_view(), name="tutor-conversation"),
-    path("conversations/<int:conversation_id>/finish/", TutorFinishView.as_view(), name="tutor-finish"),
+    path(
+        "conversations/<int:conversation_id>/",
+        TutorConversationView.as_view(),
+        name="tutor-conversation",
+    ),
+    path(
+        "conversations/<int:conversation_id>/finish/",
+        TutorFinishView.as_view(),
+        name="tutor-finish",
+    ),
 ]

@@ -1,4 +1,5 @@
 import random
+from typing import Any
 
 from django.db import IntegrityError, transaction
 
@@ -10,7 +11,9 @@ from .models import Mistake
 SESSION_SIZE = 8
 
 
-def save_mistake(user, language, original, better, explanation="", conversation=None) -> Mistake | None:
+def save_mistake(
+    user, language, original, better, explanation="", conversation=None
+) -> Mistake | None:
     """Store a verified correction once per learner; returns None when it is already saved."""
     original, better = str(original).strip(), str(better).strip()
     if not original or not better:
@@ -49,17 +52,29 @@ def record_call_mistakes(conversation) -> int:
     return saved
 
 
-def build_session(user, language: str, size: int = SESSION_SIZE, rng: random.Random | None = None) -> list[dict]:
+def build_session(
+    user, language: str, size: int = SESSION_SIZE, rng: random.Random | None = None
+) -> list[dict]:
     """Up to `size` exercises: the learner's least-practised call mistakes first, lesson sentences to fill up."""
     rng = rng or random.Random()
-    sources = [
-        {"source": "call", "mistake_id": m.id, "exercise_id": None, "original": m.original, "better": m.better, "explanation": m.explanation}
-        for m in Mistake.objects.filter(user=user, language=language).order_by("times_correct", "-created_at")[:size]
+    sources: list[dict[str, Any]] = [
+        {
+            "source": "call",
+            "mistake_id": m.id,
+            "exercise_id": None,
+            "original": m.original,
+            "better": m.better,
+            "explanation": m.explanation,
+        }
+        for m in Mistake.objects.filter(user=user, language=language).order_by(
+            "times_correct", "-created_at"
+        )[:size]
     ]
     if len(sources) < size:
         lesson_items = list(
-            Exercise.objects.filter(lesson__language=language, lesson__is_published=True)
-            .values("id", "prompt", "expected_answer", "explanation")
+            Exercise.objects.filter(lesson__language=language, lesson__is_published=True).values(
+                "id", "prompt", "expected_answer", "explanation"
+            )
         )
         rng.shuffle(lesson_items)
         for item in lesson_items:
@@ -67,20 +82,26 @@ def build_session(user, language: str, size: int = SESSION_SIZE, rng: random.Ran
                 break
             original = lesson_sentence(item["prompt"])
             if original:
-                sources.append({
-                    "source": "lesson",
-                    "mistake_id": None,
-                    "exercise_id": item["id"],
-                    "original": original,
-                    "better": item["expected_answer"],
-                    "explanation": item["explanation"],
-                })
+                sources.append(
+                    {
+                        "source": "lesson",
+                        "mistake_id": None,
+                        "exercise_id": item["id"],
+                        "original": original,
+                        "better": item["expected_answer"],
+                        "explanation": item["explanation"],
+                    }
+                )
 
     session = []
     for index, source in enumerate(sources):
-        exercise = build_exercise(language, source["original"], source["better"], rng, preferred=index)
+        exercise = build_exercise(
+            language, source["original"], source["better"], rng, preferred=index
+        )
         if not exercise:
             continue
         ref = source["mistake_id"] or source["exercise_id"]
-        session.append({**exercise, **source, "key": f"{source['source']}-{ref}-{exercise['kind']}"})
+        session.append(
+            {**exercise, **source, "key": f"{source['source']}-{ref}-{exercise['kind']}"}
+        )
     return session

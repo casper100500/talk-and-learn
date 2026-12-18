@@ -10,9 +10,15 @@ MASTERED_AFTER = 2
 class Mistake(models.Model):
     """A verified correction from a call review, kept so the learner can practise it later."""
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="mistakes", on_delete=models.CASCADE)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, related_name="mistakes", on_delete=models.CASCADE
+    )
     conversation = models.ForeignKey(
-        "tutor.Conversation", null=True, blank=True, related_name="mistakes", on_delete=models.SET_NULL
+        "tutor.Conversation",
+        null=True,
+        blank=True,
+        related_name="mistakes",
+        on_delete=models.SET_NULL,
     )
     language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES)
     original = models.TextField()
@@ -26,7 +32,9 @@ class Mistake(models.Model):
 
     class Meta:
         ordering = ("times_correct", "-created_at")
-        constraints = [models.UniqueConstraint(fields=("user", "key"), name="unique_mistake_per_user")]
+        constraints = [
+            models.UniqueConstraint(fields=("user", "key"), name="unique_mistake_per_user")
+        ]
 
     def __str__(self) -> str:
         return f"{self.original} -> {self.better}"
@@ -47,10 +55,18 @@ class PracticeAttempt(models.Model):
         LESSON = "lesson", "Lesson sentence"
         QUIZ = "quiz", "AI quiz"
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="practice_attempts", on_delete=models.CASCADE)
-    mistake = models.ForeignKey(Mistake, null=True, blank=True, related_name="attempts", on_delete=models.SET_NULL)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, related_name="practice_attempts", on_delete=models.CASCADE
+    )
+    mistake = models.ForeignKey(
+        Mistake, null=True, blank=True, related_name="attempts", on_delete=models.SET_NULL
+    )
     exercise = models.ForeignKey(
-        "learning.Exercise", null=True, blank=True, related_name="practice_attempts", on_delete=models.SET_NULL
+        "learning.Exercise",
+        null=True,
+        blank=True,
+        related_name="practice_attempts",
+        on_delete=models.SET_NULL,
     )
     language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES)
     kind = models.CharField(max_length=10, choices=Kind.choices)

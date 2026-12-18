@@ -126,7 +126,12 @@ def check_build(item: dict, mistakes: list[Mistake], rng: random.Random) -> dict
     distractors = []
     for word in item.get("distractors") or []:
         word = str(word).strip()
-        if word and " " not in word and normalize(word) not in answer_words and word not in distractors:
+        if (
+            word
+            and " " not in word
+            and normalize(word) not in answer_words
+            and word not in distractors
+        ):
             distractors.append(word)
     all_tiles = tiles + distractors[:3]
     pool = sorted(normalize(t) for t in all_tiles)
@@ -141,7 +146,9 @@ def check_build(item: dict, mistakes: list[Mistake], rng: random.Random) -> dict
         return True
 
     accepted = [answer] + [
-        str(a).strip() for a in item.get("alternatives") or [] if str(a).strip() and buildable(str(a))
+        str(a).strip()
+        for a in item.get("alternatives") or []
+        if str(a).strip() and buildable(str(a))
     ]
     rng.shuffle(all_tiles)
     return {
@@ -162,7 +169,9 @@ def make_quiz(user, language_code: str, kind: str, rng: random.Random | None = N
     language = get_language(language_code).name
     level = user.level(language_code)
     mistakes = list(
-        Mistake.objects.filter(user=user, language=language_code).order_by("times_correct", "-created_at")[:MISTAKES_USED]
+        Mistake.objects.filter(user=user, language=language_code).order_by(
+            "times_correct", "-created_at"
+        )[:MISTAKES_USED]
     )
     if kind == "choice":
         prompt = choice_prompt(language, level, mistakes)
@@ -175,19 +184,30 @@ def make_quiz(user, language_code: str, kind: str, rng: random.Random | None = N
     tutor = OllamaTutor()
     for _ in range(2):  # one retry when the answer is broken or too short
         try:
-            data = json.loads(tutor._chat(
-                [{"role": "system", "content": prompt}, {"role": "user", "content": "Write the quiz now."}],
-                timeout=QUIZ_TIMEOUT,
-                json_format=True,
-                options={"temperature": 0.8},
-                model=review_model(),
-                reasoning="low",
-            ))
+            data = json.loads(
+                tutor._chat(
+                    [
+                        {"role": "system", "content": prompt},
+                        {"role": "user", "content": "Write the quiz now."},
+                    ],
+                    timeout=QUIZ_TIMEOUT,
+                    json_format=True,
+                    options={"temperature": 0.8},
+                    model=review_model(),
+                    reasoning="low",
+                )
+            )
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             continue
-        raw = data.get("questions" if kind == "choice" else "items") if isinstance(data, dict) else None
+        raw = (
+            data.get("questions" if kind == "choice" else "items")
+            if isinstance(data, dict)
+            else None
+        )
         check = check_choice if kind == "choice" else check_build
-        items = [c for c in (check(i, mistakes, rng) for i in raw or [] if isinstance(i, dict)) if c]
+        items = [
+            c for c in (check(i, mistakes, rng) for i in raw or [] if isinstance(i, dict)) if c
+        ]
         if len(items) >= MIN_ITEMS[kind]:
             limit = CHOICE_COUNT if kind == "choice" else BUILD_COUNT
             return {"kind": kind, "level": level, "items": items[:limit]}

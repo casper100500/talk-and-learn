@@ -25,8 +25,9 @@ def recent_notes(user, exclude_id=None, limit=RECENT_CALLS) -> list[Conversation
 
 def weak_points(user, language, limit=WEAK_POINTS) -> list[Mistake]:
     return list(
-        Mistake.objects.filter(user=user, language=language, times_correct__lt=MASTERED_AFTER)
-        .order_by("times_correct", "-created_at")[:limit]
+        Mistake.objects.filter(
+            user=user, language=language, times_correct__lt=MASTERED_AFTER
+        ).order_by("times_correct", "-created_at")[:limit]
     )
 
 
@@ -63,7 +64,8 @@ def build_briefing(user, language, exclude_id=None) -> str:
         )
     if notes:
         lines = "\n".join(
-            f"- {call.completed_at:%d %b} ({get_language(call.language).name} call): {call.memory}" for call in notes
+            f"- {call.completed_at:%d %b} ({get_language(call.language).name} call): {call.memory}"
+            for call in notes
         )
         parts.append(
             "What you remember from your earlier calls with this learner (newest first):\n"
