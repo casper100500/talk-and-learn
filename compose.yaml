@@ -19,7 +19,8 @@ services:
     command: >
       sh -c "python manage.py migrate &&
              python manage.py seed_demo &&
-             uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload"
+             uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload
+             --reload-exclude 'tests/*' --timeout-graceful-shutdown 5"
     environment:
       DJANGO_SECRET_KEY: local-docker-development-key
       DJANGO_DEBUG: "true"
