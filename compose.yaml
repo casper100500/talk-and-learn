@@ -5,11 +5,20 @@ services:
       POSTGRES_DB: talk_and_learn
       POSTGRES_USER: talk_and_learn
       POSTGRES_PASSWORD: talk_and_learn
+    # Autovacuum starts a worker for each database once per naptime (one minute by default),
+    # and every worker start touches ./data/postgres just as a connection does. Hourly is
+    # plenty for a development database and keeps an idle hard disk quiet.
+    command: ["postgres", "-c", "autovacuum_naptime=1h"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U talk_and_learn -d talk_and_learn"]
-      interval: 5s
+      # Each check opens a connection, and every connection makes PostgreSQL touch
+      # ./data/postgres. On a hard disk that is an audible head movement, so the check
+      # runs often only while the database starts and rarely once it is up.
+      start_period: 2m
+      start_interval: 2s
+      interval: 10m
       timeout: 5s
-      retries: 10
+      retries: 3
     volumes:
       # Kept inside the project (git-ignored) so `docker system prune` / volume cleanup cannot delete it.
       - ./data/postgres:/var/lib/postgresql/data
