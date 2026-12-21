@@ -65,6 +65,31 @@ class ModelRun(models.Model):
         ordering = ("-created_at",)
 
 
+class TurnTiming(models.Model):
+    """How long each step of one spoken turn took, as the phone and the server measured it."""
+
+    conversation = models.ForeignKey(Conversation, related_name="timings", on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+    # From the end of the learner's speech to Mira's first sound: what the learner waits.
+    total_ms = models.PositiveIntegerField()
+    # Sending the recording to the PC, and Whisper turning it into text.
+    upload_ms = models.PositiveIntegerField()
+    whisper_ms = models.PositiveIntegerField()
+    # Until the phone had Mira's first sentence, and her whole reply.
+    first_sentence_ms = models.PositiveIntegerField()
+    reply_ms = models.PositiveIntegerField()
+    # From the first sentence to the first sound: making or starting the voice.
+    voice_ms = models.PositiveIntegerField()
+    # True: Mira's sentences were sent one by one.
+    streamed = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self) -> str:
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.total_ms} ms"
+
+
 class AiUsage(models.Model):
     """Requests sent to an online AI provider per day, shared by every learner of this PC."""
 

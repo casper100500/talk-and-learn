@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, Switch, View
 import { Text } from './AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api, apiForm } from './api';
+import { api, apiForm, apiStream } from './api';
 import { CloseIcon, HangUpIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { useMiraVoice } from './miraVoice';
@@ -79,6 +79,26 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [review, setReview] = useState<Review>();
   // Review that opens once Mira has finished saying goodbye.
   const [pendingReview, setPendingReview] = useState<Review>();
+  // Times of the turn in progress; they are sent to the server's log at Mira's first sound.
+  // They are complete when the whole reply has arrived and Mira's first sound was heard.
+  const turnLog = useRef<TurnLog>(undefined);
+  const firstSound = useRef<{ at: number; voiceMs: number }>(undefined);
+  function reportTurn() {
+    const log = turnLog.current;
+    const sound = firstSound.current;
+    if (!log || !sound) return;
+    turnLog.current = undefined;
+    const { conversationId: id, stoppedAt, ...times } = log;
+    api(`/tutor/conversations/${id}/timings/`, {
+      method: 'POST',
+      body: JSON.stringify({ ...times, total_ms: Math.max(0, sound.at - stoppedAt), voice_ms: sound.voiceMs, streamed: true }),
+    }, token).catch(() => undefined);
+  }
+  useEffect(() => {
+    firstSound.current = voice.startDelayMs === undefined ? undefined : { at: Date.now(), voiceMs: voice.startDelayMs };
+    reportTurn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.startDelayMs]);
   /** What the grammar checker found, shown while the AI writes the review. */
   const [quick, setQuick] = useState<Correction[]>([]);
   const [error, setError] = useState('');
@@ -237,6 +257,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 
   async function stopAndSend() {
     await recorder.stop();
+    const stoppedAt = Date.now();
     const uri = recorder.uri;
     if (!uri) {
       setError(t.recordingFailed);
@@ -251,28 +272,54 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       form.append('language', language.code);
       let started = Date.now();
       const heard = await apiForm<Transcript>('/tutor/transcribe/', form, token);
-      setTiming({ text: Date.now() - started, textServer: heard.server_ms });
+      const textMs = Date.now() - started;
+      setTiming({ text: textMs, textServer: heard.server_ms });
 
       setStep('mira');
       started = Date.now();
-      const result = await api<VoiceReply>('/tutor/messages/', {
-        method: 'POST',
-        body: JSON.stringify({
-          message: heard.transcript,
-          language: language.code,
-          ...(chosenModel ? { model: chosenModel } : {}),
-          ...(conversationId ? { conversation_id: conversationId } : {}),
-          defer_review: true,
-        }),
-      }, token);
-      setTiming((current) => ({ ...current, mira: Date.now() - started, miraServer: result.server_ms }));
-      const updated: ChatMessage[] = [...messages, { role: 'user', content: heard.transcript }];
+      const said: ChatMessage[] = [...messages, { role: 'user', content: heard.transcript }];
+      const spoken: string[] = [];
+      let firstSentenceMs: number | undefined;
+      let result: VoiceReply | undefined;
+      // Mira speaks each sentence as soon as it is written, while the AI writes the rest.
+      await apiStream<ReplyEvent>('/tutor/messages/', {
+        message: heard.transcript,
+        language: language.code,
+        ...(chosenModel ? { model: chosenModel } : {}),
+        ...(conversationId ? { conversation_id: conversationId } : {}),
+        stream: true,
+      }, token, (event) => {
+        if (event.type === 'done') {
+          result = event;
+          return;
+        }
+        if (firstSentenceMs === undefined) {
+          firstSentenceMs = Date.now() - started;
+          setTiming((current) => ({ ...current, mira: firstSentenceMs }));
+          setStep(undefined);
+          setProcessing(false);
+          voice.begin();
+        }
+        spoken.push(event.text);
+        voice.add(event.text);
+        setMessages([...said, { role: 'assistant', content: spoken.join(' ') }]);
+      });
+      if (!result) throw new Error('Unable to process the recording.');
+      turnLog.current = {
+        conversationId: result.conversation_id,
+        stoppedAt,
+        upload_ms: Math.max(0, textMs - heard.server_ms),
+        whisper_ms: heard.server_ms,
+        first_sentence_ms: firstSentenceMs ?? Date.now() - started,
+        reply_ms: Date.now() - started,
+      };
+      reportTurn();
+      const updated: ChatMessage[] = [...said];
       if (result.reply) updated.push({ role: 'assistant', content: result.reply });
       setConversationId(result.conversation_id);
       setTurnCount(result.turn_count);
       if (result.provider !== 'fallback') setLastModel(result.model);
       setMessages(updated);
-      if (result.reply) voice.say(result.reply);
       if (result.completed && result.feedback) {
         const finished = { feedback: result.feedback, score: result.score, messages: updated };
         // Let Mira say goodbye before the review appears.
@@ -287,6 +334,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       if (message === 'No speech heard.') setError(handsFree ? '' : t.noSpeech);
       else setError(message);
     } finally {
+      voice.end(); // also after an error, so the call does not wait for more sentences
       setStep(undefined);
       setProcessing(false);
     }
@@ -451,6 +499,9 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
 }
 
 type TurnStep = 'text' | 'mira';
+/** One line of a streamed reply: a sentence of Mira, or the result at the end. */
+type ReplyEvent = { type: 'sentence'; text: string } | ({ type: 'done' } & VoiceReply);
+type TurnLog = { conversationId: number; stoppedAt: number; upload_ms: number; whisper_ms: number; first_sentence_ms: number; reply_ms: number };
 type TurnTiming = { text?: number; textServer?: number; mira?: number; miraServer?: number };
 
 /**

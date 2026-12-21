@@ -38,3 +38,39 @@ export async function apiForm<T>(path: string, body: FormData, token: string): P
   return data as T;
 }
 
+
+/**
+ * POST whose answer arrives as lines of JSON while the server is still working:
+ * onEvent gets each line at once. An {"type": "error"} line ends it with that error.
+ */
+export async function apiStream<T extends { type: string }>(
+  path: string,
+  body: unknown,
+  token: string,
+  onEvent: (event: T) => void,
+): Promise<void> {
+  const response = await expoFetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${token}` },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(readError(await response.json()));
+  if (!response.body) throw new Error('Something went wrong.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let waiting = '';
+  const read = (line: string) => {
+    if (!line.trim()) return;
+    const event = JSON.parse(line) as T & { detail?: string };
+    if (event.type === 'error') throw new Error(event.detail || 'Something went wrong.');
+    onEvent(event);
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const lines = (waiting + decoder.decode(value, { stream: true })).split('\n');
+    waiting = lines.pop() ?? '';
+    lines.forEach(read);
+  }
+  read(waiting);
+}

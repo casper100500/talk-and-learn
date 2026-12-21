@@ -5,6 +5,7 @@ from .views import (
     AiStatusView,
     AiUsageView,
     QuickCorrectionsView,
+    TurnTimingView,
     TutorCallListView,
     TutorCallStartView,
     TutorConversationView,
@@ -33,6 +34,11 @@ urlpatterns = [
         "conversations/<int:conversation_id>/",
         TutorConversationView.as_view(),
         name="tutor-conversation",
+    ),
+    path(
+        "conversations/<int:conversation_id>/timings/",
+        TurnTimingView.as_view(),
+        name="tutor-turn-timing",
     ),
     path(
         "conversations/<int:conversation_id>/quick-corrections/",

@@ -1,7 +1,10 @@
 """Mira's side of a call: replies, the decision to end the call, memory notes and the review."""
 
 import json
+import queue
+import re
 import threading
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from time import perf_counter
@@ -81,6 +84,32 @@ def chat_model_for(conversation: Conversation) -> str:
     if picked and fits_provider(picked):
         return picked
     return default_chat_model()
+
+
+# The end of a sentence: its last mark, closing quotes, then a space.
+SENTENCE_END = re.compile(r"(?<=[.!?…])[\"'”»)]*\s+")
+# A shorter piece ("Oh!", "1.") is spoken together with the next sentence.
+MIN_SPOKEN_CHARS = 12
+
+
+def split_sentences(text: str, last: bool = False) -> tuple[list[str], str]:
+    """The complete sentences at the start of text, and the unfinished rest.
+
+    last: nothing more will come, so the rest is a sentence too.
+    """
+    sentences, start = [], 0
+    for match in SENTENCE_END.finditer(text):
+        if match.end() - start >= MIN_SPOKEN_CHARS:
+            sentences.append(text[start : match.end()].strip())
+            start = match.end()
+    rest = text[start:]
+    if last and rest.strip():
+        if sentences and len(rest.strip()) < MIN_SPOKEN_CHARS:
+            sentences[-1] = f"{sentences[-1]} {rest.strip()}"
+        else:
+            sentences.append(rest.strip())
+        rest = ""
+    return sentences, rest
 
 
 def in_worker_thread(function, *args):
@@ -217,11 +246,37 @@ class Tutor:
             "last_message": turns[-1].content if turns else "",
         }
 
-    def _reply_from(self, request: dict) -> TutorReply:
+    def _reply_from(self, request: dict, say: Callable[[str], None] | None = None) -> TutorReply:
+        """Mira's line. say gets each sentence as soon as it is written, where the provider
+        can send its answer in pieces; otherwise all sentences at the end."""
         started = perf_counter()
         model, mode, language = request["model"], request["mode"], request["language"]
+        said: list[str] = []
+
+        def say_ready(text: str, last: bool = False) -> str:
+            """Pass on the complete sentences of text; return the unfinished rest."""
+            sentences, rest = split_sentences(text, last)
+            for sentence in sentences:
+                said.append(sentence)
+                if say:
+                    say(sentence)
+            return rest
+
         try:
-            content = self._chat(request["messages"], timeout=60, model=model).strip()
+            client = get_client()
+            if say and hasattr(client, "chat_stream"):
+                content = rest = ""
+                for piece in client.chat_stream(
+                    request["messages"], timeout=60, model=model, purpose="chat"
+                ):
+                    content += piece
+                    rest = say_ready(rest + piece)
+                say_ready(rest, last=True)
+                content = content.strip()
+                self._last.used = (client.provider, model)
+            else:
+                content = self._chat(request["messages"], timeout=60, model=model).strip()
+                say_ready(content, last=True)
             if not content:
                 raise ValueError("Ollama returned an empty response")
             provider, model = self.used
@@ -234,6 +289,16 @@ class Tutor:
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             last_message = request["last_message"]
+            if said:
+                # The answer broke off after Mira had started: keep what she said.
+                return TutorReply(
+                    content=" ".join(said),
+                    provider=client.provider,
+                    model=model,
+                    latency_ms=int((perf_counter() - started) * 1000),
+                    success=False,
+                    error=str(exc),
+                )
             if isinstance(exc, PaidRequestRefused):
                 content = str(exc)
             elif mode == "closing":
@@ -243,6 +308,7 @@ class Tutor:
                     "Sorry, my AI gave no answer just now, but your message was saved. "
                     f"You said: “{last_message}” Please say something again in a moment."
                 )
+            say_ready(content, last=True)
             return TutorReply(
                 content=content,
                 provider="fallback",
@@ -251,6 +317,37 @@ class Tutor:
                 success=False,
                 error=str(exc),
             )
+
+    def respond_in_sentences(
+        self, conversation: Conversation, message: str
+    ) -> Iterator[str | tuple[EndDecision, TutorReply | None]]:
+        """Like respond, for a phone that speaks each sentence as soon as it is written.
+
+        Yields Mira's sentences, then (decision, reply). Nothing is said before the
+        end-of-call check has answered: when the learner is leaving, the reply is None and
+        no sentence was yielded, so she can answer the goodbye instead.
+        """
+        end_request = self._end_request(conversation, message)
+        reply_request = self._reply_request(conversation, "chat")
+        sentences: queue.Queue[str] = queue.Queue()
+        pool = ThreadPoolExecutor(max_workers=2)
+        try:
+            decision_future = pool.submit(in_worker_thread, self._decide, end_request)
+            reply_future = pool.submit(
+                in_worker_thread, self._reply_from, reply_request, sentences.put
+            )
+            decision = decision_future.result()
+            if decision.end:
+                yield decision, None
+                return
+            while not (reply_future.done() and sentences.empty()):
+                try:
+                    yield sentences.get(timeout=0.05)
+                except queue.Empty:
+                    pass
+            yield decision, reply_future.result()
+        finally:
+            pool.shutdown(wait=False)
 
     def wants_to_end(self, conversation: Conversation, message: str) -> EndDecision:
         """Does the learner's latest message say they want to finish the call now?

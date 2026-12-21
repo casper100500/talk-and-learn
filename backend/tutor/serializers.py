@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from .chat_models import is_chat_model
 from .languages import DEFAULT_LANGUAGE, LANGUAGE_CHOICES
+from .models import TurnTiming
 
 
 def validate_chat_model(value):
@@ -14,6 +15,8 @@ class TutorMessageSerializer(serializers.Serializer):
     message = serializers.CharField(max_length=4000, trim_whitespace=True)
     # True: on goodbye, answer at once and let the finish endpoint run the review.
     defer_review = serializers.BooleanField(default=False)
+    # True: the answer is a stream of JSON lines, one per sentence of Mira, then the result.
+    stream = serializers.BooleanField(default=False)
     conversation_id = serializers.IntegerField(required=False)
     lesson_id = serializers.IntegerField(required=False)
     language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
@@ -141,6 +144,20 @@ class ReviewSerializer(serializers.Serializer):
     feedback = FeedbackSerializer()
     score = ScoreSerializer()
     turns = TurnSerializer(many=True)
+
+
+class TurnTimingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TurnTiming
+        fields = (
+            "total_ms",
+            "upload_ms",
+            "whisper_ms",
+            "first_sentence_ms",
+            "reply_ms",
+            "voice_ms",
+            "streamed",
+        )
 
 
 class QuickCorrectionsSerializer(serializers.Serializer):

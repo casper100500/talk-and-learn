@@ -1,5 +1,9 @@
 """Paid models through the OpenAI API. Each request costs a little of the account's credit."""
 
+import json
+from collections.abc import Iterator
+from time import monotonic
+
 import httpx
 from django.conf import settings
 from django.db import connections
@@ -63,3 +67,46 @@ class OpenAIClient:
         if not content or not content.strip():
             raise ValueError("OpenAI returned an empty response")
         return ChatResult(content, self.provider, data.get("model") or model)
+
+    def chat_stream(
+        self, messages: list[dict], *, timeout: int, model: str, purpose: str = "chat"
+    ) -> Iterator[str]:
+        """The answer in pieces, as the model writes it; `timeout` limits the whole answer."""
+        if not settings.OPENAI_API_KEY:
+            raise ValueError("OPENAI_API_KEY is not set")
+        check_allowed(model)
+        payload: dict = {
+            "model": model,
+            "messages": messages,
+            "stream": True,
+            # The last piece then carries the token counts, which give the price.
+            "stream_options": {"include_usage": True},
+        }
+        if settings.OPENAI_REASONING_EFFORT:
+            payload["reasoning_effort"] = settings.OPENAI_REASONING_EFFORT
+        deadline = monotonic() + timeout
+        try:
+            with httpx.stream(
+                "POST",
+                f"{settings.OPENAI_URL}/chat/completions",
+                timeout=timeout,
+                json=payload,
+                headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
+            ) as response:
+                if response.status_code == 429:
+                    count_request(self.provider, rate_limited=True)
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    if monotonic() > deadline:
+                        raise httpx.ReadTimeout(f"No full answer in {timeout} seconds")
+                    if not line.startswith("data:") or line.strip() == "data: [DONE]":
+                        continue
+                    data = json.loads(line[5:])
+                    if data.get("usage"):
+                        record_request(model, purpose, data)
+                    for choice in data.get("choices") or []:
+                        piece = (choice.get("delta") or {}).get("content")
+                        if piece:
+                            yield piece
+        finally:
+            count_request(self.provider)

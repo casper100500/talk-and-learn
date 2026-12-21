@@ -1,7 +1,12 @@
+import asyncio
+import json
+import queue
+import threading
 from time import perf_counter
 
 import httpx
-from django.http import HttpResponse
+from django.core.handlers.asgi import ASGIRequest
+from django.http import HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -39,6 +44,7 @@ from .serializers import (
     ReviewSerializer,
     TranscriptSerializer,
     TurnResponseSerializer,
+    TurnTimingSerializer,
     TutorCallStartSerializer,
     TutorMessageSerializer,
     TutorSpeechSerializer,
@@ -46,7 +52,7 @@ from .serializers import (
     TutorVoiceSerializer,
     VoiceTurnResponseSerializer,
 )
-from .services import Tutor, chat_model_for
+from .services import Tutor, chat_model_for, in_worker_thread, split_sentences
 from .speech import SpeechSynthesizer, WhisperTranscriber
 
 LANGUAGE_PARAMETER = OpenApiParameter(
@@ -209,11 +215,102 @@ def add_tutor_turn(conversation, message, tutor, defer_review=False):
     }
 
 
+def stream_tutor_turn(conversation, message, tutor):
+    """add_tutor_turn in steps: each sentence of Mira as soon as it is written, then the result.
+
+    The review is always left to the finish endpoint.
+    """
+    started = perf_counter()
+    ConversationTurn.objects.create(
+        conversation=conversation, role=ConversationTurn.Role.USER, content=message
+    )
+    turn_count = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
+    first_sentence_ms = None
+    for item in tutor.respond_in_sentences(conversation, message):
+        if isinstance(item, str):
+            if first_sentence_ms is None:
+                first_sentence_ms = int((perf_counter() - started) * 1000)
+            yield {"type": "sentence", "text": item}
+            continue
+        decision, chat_reply = item
+        ModelRun.objects.create(
+            conversation=conversation,
+            purpose=ModelRun.Purpose.DECISION,
+            provider=decision.provider,
+            model=chat_model_for(conversation),
+            latency_ms=decision.latency_ms,
+            success=decision.success,
+            error=decision.error,
+        )
+        if decision.end:
+            reply = save_mira_line(conversation, tutor, "closing", ModelRun.Purpose.FAREWELL)
+            first_sentence_ms = int((perf_counter() - started) * 1000)
+            for sentence in split_sentences(reply.content, last=True)[0]:
+                yield {"type": "sentence", "text": sentence}
+        else:
+            reply = save_mira_line(
+                conversation, tutor, "chat", ModelRun.Purpose.REPLY, reply=chat_reply
+            )
+        yield {
+            "type": "done",
+            "conversation_id": conversation.id,
+            "reply": reply.content,
+            "provider": reply.provider,
+            "model": reply.model,
+            "latency_ms": reply.latency_ms,
+            "turn_count": turn_count,
+            "completed": decision.end,
+            "feedback": None,
+            "score": None,
+            "first_sentence_ms": first_sentence_ms,
+            "server_ms": int((perf_counter() - started) * 1000),
+        }
+
+
+def json_lines(request, events):
+    """A response that sends each event as one line of JSON, at the moment it is ready.
+
+    The events are made in a worker thread, because the server may only wait for them
+    without blocking its other requests.
+    """
+    lines: queue.Queue[bytes | None] = queue.Queue()
+
+    def produce():
+        try:
+            for event in events():
+                lines.put(json.dumps(event).encode() + b"\n")
+        except Exception as exc:  # the phone must learn that the turn failed
+            lines.put(json.dumps({"type": "error", "detail": str(exc)}).encode() + b"\n")
+            raise
+        finally:
+            lines.put(None)
+
+    threading.Thread(target=in_worker_thread, args=(produce,), daemon=True).start()
+
+    async def from_server_loop():
+        while (line := await asyncio.to_thread(lines.get)) is not None:
+            yield line
+
+    is_async = isinstance(getattr(request, "_request", request), ASGIRequest)
+    response = StreamingHttpResponse(
+        from_server_loop() if is_async else iter(lines.get, None),
+        content_type="application/x-ndjson",
+        status=status.HTTP_201_CREATED,
+    )
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
 class TutorMessageView(APIView):
     tutor = Tutor()
 
     @extend_schema(
         summary="Send the learner's line as text and get Mira's reply",
+        description=(
+            'With "stream": true the answer is JSON lines: {"type": "sentence", "text": …} '
+            'for each sentence of Mira as soon as it is written, then {"type": "done", …} '
+            "with the fields of the normal answer."
+        ),
         request=TutorMessageSerializer,
         responses={201: TurnResponseSerializer, 409: DetailSerializer},
     )
@@ -227,6 +324,10 @@ class TutorMessageView(APIView):
             return Response(
                 {"detail": "This conversation is already complete."},
                 status=status.HTTP_409_CONFLICT,
+            )
+        if data["stream"]:
+            return json_lines(
+                request, lambda: stream_tutor_turn(conversation, data["message"], self.tutor)
             )
         result = add_tutor_turn(
             conversation, data["message"], self.tutor, defer_review=data["defer_review"]
@@ -334,6 +435,22 @@ class TutorFinishView(APIView):
         conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
         complete_conversation(conversation, self.tutor)
         return Response(review_payload(conversation))
+
+
+class TurnTimingView(APIView):
+    """The phone reports how long each step of a spoken turn took."""
+
+    @extend_schema(
+        summary="Save how long one spoken turn took",
+        request=TurnTimingSerializer,
+        responses={201: TurnTimingSerializer},
+    )
+    def post(self, request, conversation_id):
+        conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
+        serializer = TurnTimingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(conversation=conversation)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 class QuickCorrectionsView(APIView):

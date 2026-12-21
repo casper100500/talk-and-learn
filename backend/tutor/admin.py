@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Conversation, ConversationTurn, ModelRun, PaidRequest
+from .models import Conversation, ConversationTurn, ModelRun, PaidRequest, TurnTiming
 
 
 class ConversationTurnInline(admin.TabularInline):
@@ -30,6 +30,21 @@ class ModelRunAdmin(admin.ModelAdmin):
         "error",
         "created_at",
     )
+
+
+@admin.register(TurnTiming)
+class TurnTimingAdmin(admin.ModelAdmin):
+    list_display = (
+        "created_at",
+        "total_ms",
+        "upload_ms",
+        "whisper_ms",
+        "first_sentence_ms",
+        "reply_ms",
+        "voice_ms",
+        "streamed",
+    )
+    list_filter = ("streamed", "conversation__language")
 
 
 @admin.register(PaidRequest)

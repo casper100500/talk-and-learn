@@ -118,3 +118,31 @@ def test_status_card_names_openai(auth_client):
     assert data["requests_today"] == 0
     assert data["daily_limit"] is None
     assert data["free_models"] is None
+
+
+def test_a_streamed_answer_comes_in_pieces_and_is_paid(settings):
+    """Verify the pieces are passed on as they arrive and the token counts give the price."""
+    from tutor.llm.openai import OpenAIClient
+    from tutor.models import PaidRequest
+
+    settings.OPENAI_PRICES = {
+        "chat-model": {"input": "1", "cached": "0.5", "cache_write": "1.25", "output": "2"}
+    }
+    lines = [
+        'data: {"choices": [{"delta": {"role": "assistant", "content": ""}}]}',
+        "",
+        'data: {"choices": [{"delta": {"content": "Hi "}}]}',
+        'data: {"choices": [{"delta": {"content": "there!"}}]}',
+        'data: {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10}}',
+        "data: [DONE]",
+    ]
+    stream = MagicMock()
+    stream.__enter__.return_value = MagicMock(status_code=200, iter_lines=lambda: iter(lines))
+    with patch("tutor.llm.openai.httpx.stream", return_value=stream) as post:
+        pieces = list(OpenAIClient().chat_stream(MESSAGES, timeout=30, model="chat-model"))
+
+    assert pieces == ["Hi ", "there!"]
+    assert post.call_args.kwargs["json"]["stream"] is True
+    paid = PaidRequest.objects.get()
+    assert (paid.input_tokens, paid.output_tokens, paid.purpose) == (100, 10, "chat")
+    assert AiUsage.objects.get().requests == 1
