@@ -8,6 +8,7 @@ import { api } from './api';
 import { formatDate, strings } from './i18n';
 import { PracticeLanguage } from './languages';
 import { colors, styles } from './theme';
+import { resultColor } from './CallReview';
 import { Review, ReviewScreen } from './TutorScreen';
 import { FinishedConversation, RecentCall } from './types';
 
@@ -78,7 +79,7 @@ export function CallsScreen({ token, language, onCall, onExit }: {
                 {formatDate(call.completed_at, t)} · {t.callMeta(call.replies, call.mistakes, call.reviewed)}
               </Text>
             </View>
-            {opening === call.id ? <ActivityIndicator /> : <Text style={s.score}>{t.results[call.result] ?? '–'}</Text>}
+            {opening === call.id ? <ActivityIndicator /> : <Text style={[s.score, { color: resultColor(call.result) }]}>{t.results[call.result] ?? '–'}</Text>}
           </Pressable>
         ))}
       </ScrollView>
@@ -90,5 +91,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   title: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   meta: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  score: { color: colors.purple, fontSize: 15, fontWeight: '800', minWidth: 28, textAlign: 'right' },
+  score: { fontSize: 15, fontWeight: '800', minWidth: 28, textAlign: 'right' },
 });

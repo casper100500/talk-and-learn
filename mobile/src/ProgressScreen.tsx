@@ -8,6 +8,7 @@ import { api } from './api';
 import { Flag } from './Flag';
 import { LanguageCode, LANGUAGES, PracticeLanguage } from './languages';
 import { styles } from './theme';
+import { resultColor } from './CallReview';
 import { Review, ReviewScreen } from './TutorScreen';
 import { FinishedConversation, MiraMemory, Progress } from './types';
 
@@ -175,7 +176,7 @@ export function ProgressScreen({ token, language, onExit }: { token: string; lan
                 <Text style={styles.cardTitle}>{formatDate(call.completed_at)}</Text>
                 <Text style={styles.cardText}>{call.score?.label ? `Mistakes in ${call.score.wrong_replies} of ${call.score.replies} answers` : 'Not reviewed'}</Text>
               </View>
-              {opening === call.id ? <ActivityIndicator /> : <Text style={styles.scoreBadge}>{call.score?.label || '–'}</Text>}
+              {opening === call.id ? <ActivityIndicator /> : <Text style={[styles.scoreBadge, { color: resultColor(call.score?.label) }]}>{call.score?.label || '–'}</Text>}
             </Pressable>
           ))}
 

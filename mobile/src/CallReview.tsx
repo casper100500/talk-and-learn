@@ -9,13 +9,18 @@ import { ChatMessage, ConversationFeedback, ConversationScore, Correction } from
 
 // The learner's approved correction colours (same as the English lessons).
 const RED = '#FF3B30';
-const GREEN = '#22C55E';
+
+/** Red for a poor call, green for a good or excellent one, grey without a review. */
+export function resultColor(label: string | undefined) {
+  if (!label) return colors.muted;
+  return label === 'Poor' ? RED : '#15803D';
+}
 
 /** The result in one word, and in how many answers there was a mistake. */
 export function CallResult({ score, t }: { score: ConversationScore; t: Strings }) {
   return (
     <View>
-      <Text style={[s.result, { color: score.label === 'Poor' ? RED : GREEN }]}>{t.results[score.label] ?? score.label}</Text>
+      <Text style={[s.result, { color: resultColor(score.label) }]}>{t.results[score.label] ?? score.label}</Text>
       <Text style={s.muted}>{t.resultLine(score.wrong_replies, score.replies)}</Text>
     </View>
   );
