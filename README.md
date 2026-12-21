@@ -5,6 +5,12 @@ Practise speaking English or French on a video call with Mira, your AI tutor.
 
 https://github.com/user-attachments/assets/c9340ba4-7950-4999-b3f0-6c3094d315ef
 
+## How it looks
+
+| Home | Call with Mira | Review | Quiz |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/images/screens/home.jpg" width="200" alt="Home screen: video call, practice, progress and settings"> | <img src="docs/images/screens/call.jpg" width="200" alt="Video call: Mira corrects a sentence, with the right words in green"> | <img src="docs/images/screens/review.jpg" width="200" alt="Call review: a wrong sentence in red with its correction and a short rule"> | <img src="docs/images/screens/quiz.jpg" width="200" alt="Quiz made from the mistakes of earlier calls"> |
+
 ## What makes it different
 
 - **Talk about anything, as long as you want.** No fixed program: you choose the topic,
