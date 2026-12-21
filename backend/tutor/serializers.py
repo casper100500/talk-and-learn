@@ -161,6 +161,18 @@ class AiCheckSerializer(serializers.Serializer):
     checked_at = serializers.DateTimeField()
 
 
+class PracticeForecastSerializer(serializers.Serializer):
+    """How long the money lasts with days like the learner's usual practice days."""
+
+    days_counted = serializers.IntegerField(help_text="Practice days the average comes from.")
+    calls_per_day = serializers.FloatField()
+    per_day = serializers.FloatField()
+    per_month = serializers.FloatField(help_text="Practice on 30 days.")
+    days_left = serializers.IntegerField(allow_null=True, help_text="null: no limit is set.")
+    days_to_reset = serializers.IntegerField()
+    resets_on = serializers.DateField()
+
+
 class SpendingSerializer(serializers.Serializer):
     """What the OpenAI requests cost this month, in US dollars."""
 
@@ -178,7 +190,7 @@ class SpendingSerializer(serializers.Serializer):
     other = serializers.FloatField()
     elsewhere = serializers.FloatField(help_text="Reported by OpenAI, not counted by this app.")
     per_call = serializers.FloatField(allow_null=True)
-    calls_left = serializers.IntegerField(allow_null=True)
+    practice = PracticeForecastSerializer(allow_null=True)
 
 
 class AiStatusSerializer(serializers.Serializer):

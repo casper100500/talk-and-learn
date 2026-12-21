@@ -6,13 +6,14 @@ earlier requests and those made outside this app (see openai_costs.py).
 """
 
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.db.models import Count, Min, Q, Sum
 from django.db.models.functions import TruncDate
 
+from . import openai_costs
 from .models import ModelRun, PaidRequest
 from .openai_costs import known_days, month_start, refresh, refresh_in_background
 
@@ -61,9 +62,9 @@ def record_request(model: str, purpose: str, data: dict) -> None:
 
 
 def _counted_days() -> dict[date, Decimal]:
-    """The app's own count for each day (UTC) of this month."""
+    """The app's own count for each recent day (UTC)."""
     rows = (
-        PaidRequest.objects.filter(created_at__gte=month_start())
+        PaidRequest.objects.filter(created_at__gte=openai_costs.history_start())
         .annotate(day=TruncDate("created_at", tzinfo=UTC))
         .values("day")
         .annotate(total=Sum("cost"))
@@ -72,8 +73,8 @@ def _counted_days() -> dict[date, Decimal]:
     return {row["day"]: row["total"] or Decimal(0) for row in rows}
 
 
-def month_days() -> dict[date, Decimal]:
-    """The cost of each day of this month: OpenAI's amount or the app's count, the higher one.
+def cost_days() -> dict[date, Decimal]:
+    """The cost of each recent day: OpenAI's amount or the app's count, the higher one.
 
     OpenAI also knows requests made outside this app, but its amounts are some minutes late;
     the app's count has the newest requests.
@@ -81,6 +82,14 @@ def month_days() -> dict[date, Decimal]:
     counted, reported = _counted_days(), known_days()
     zero = Decimal(0)
     return {day: max(counted.get(day, zero), reported.get(day, zero)) for day in counted | reported}
+
+
+def month_days(days: dict[date, Decimal] | None = None) -> dict[date, Decimal]:
+    """Only the days of this month, for the monthly limit."""
+    first = month_start().date()
+    return {
+        day: cost for day, cost in (cost_days() if days is None else days).items() if day >= first
+    }
 
 
 def check_allowed(model: str) -> None:
@@ -123,12 +132,47 @@ def _state(spent: Decimal, limit: Decimal | None) -> str:
     return "ok"
 
 
+def practice_forecast(days: dict[date, Decimal], left: Decimal | None) -> dict | None:
+    """How many more days like the learner's usual practice days fit in what is left.
+
+    A practice day is a day (UTC) with a call that OpenAI answered; days with only a check or a
+    quiz do not count. Today is left out while it may still go on, unless it is the only one.
+    None before the first practice day.
+    """
+    rows = (
+        ModelRun.objects.filter(
+            provider="openai", success=True, created_at__gte=openai_costs.history_start()
+        )
+        .annotate(day=TruncDate("created_at", tzinfo=UTC))
+        .values("day")
+        .annotate(calls=Count("conversation", distinct=True))
+        .order_by("day")
+    )
+    calls = {row["day"]: row["calls"] for row in rows if days.get(row["day"])}
+    today = datetime.now(UTC).date()
+    calls = {day: count for day, count in calls.items() if day != today} or calls
+    if not calls:
+        return None
+    per_day = sum((days[day] for day in calls), Decimal(0)) / len(calls)
+    resets_on = (month_start() + timedelta(days=32)).replace(day=1).date()
+    return {
+        "days_counted": len(calls),
+        "calls_per_day": sum(calls.values()) / len(calls),
+        "per_day": per_day,
+        "per_month": per_day * 30,
+        "days_left": int(left / per_day) if left is not None else None,
+        "days_to_reset": (resets_on - today).days,
+        "resets_on": resets_on,
+    }
+
+
 def spending_status() -> dict | None:
     """The spending card in Settings, for this month; None when the provider is not OpenAI."""
     if settings.LLM_PROVIDER != "openai":
         return None
     reported = refresh()
-    days = month_days()
+    recent = cost_days()
+    days = month_days(recent)
     spent = sum(days.values(), Decimal(0))
     month = PaidRequest.objects.filter(created_at__gte=month_start())
     sums = month.aggregate(
@@ -162,5 +206,5 @@ def spending_status() -> dict | None:
         # Reported by OpenAI, but not sent (or not yet counted) by this app.
         "elsewhere": max(spent - sum(parts.values()), Decimal(0)),
         "per_call": per_call,
-        "calls_left": int(left / per_call) if left is not None and per_call else None,
+        "practice": practice_forecast(recent, left),
     }

@@ -1,4 +1,4 @@
-"""This month's spending as OpenAI reports it, read with a separate admin key.
+"""The spending per day as OpenAI reports it, read with a separate admin key.
 
 The key that runs the models cannot read costs. An admin key with only "Usage API Scope: Read"
 can, and it cannot run models. Without one, the app has only its own count (see spending.py).
@@ -6,7 +6,7 @@ can, and it cannot run models. Without one, the app has only its own count (see 
 
 import logging
 import threading
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from time import time
 
@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 FRESH_SECONDS = 60  # OpenAI's own numbers are some minutes late, so asking more often is no use
 RETRY_SECONDS = 60  # after a failure, so that a wrong key does not slow down every request
 KEEP_SECONDS = 40 * 86400
+HISTORY_DAYS = 60  # also before this month, to know what a usual practice day costs
 
 
 def month_start() -> datetime:
@@ -26,17 +27,23 @@ def month_start() -> datetime:
     return datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
+def history_start() -> datetime:
+    """The first moment (UTC) of the days the app looks back at; always before this month."""
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return today - timedelta(days=HISTORY_DAYS)
+
+
 def _key(name: str) -> str:
-    return f"openai_costs_{name}_{month_start():%Y-%m}"
+    return f"openai_costs_{name}"
 
 
 def _fetch() -> dict[date, Decimal]:
-    """Ask OpenAI for the cost of each day of this month."""
+    """Ask OpenAI for the cost of each recent day."""
     response = httpx.get(
         f"{settings.OPENAI_URL}/organization/costs",
         params={
-            "start_time": int(month_start().timestamp()),
-            "limit": 31,
+            "start_time": int(history_start().timestamp()),
+            "limit": HISTORY_DAYS + 1,
             "group_by[]": "api_key_id",
         },
         headers={"Authorization": f"Bearer {settings.OPENAI_ADMIN_KEY}"},
@@ -87,6 +94,6 @@ def refresh_in_background() -> None:
 
 
 def known_days() -> dict[date, Decimal]:
-    """The cost per day from the last successful read; empty when there is none this month."""
+    """The cost per day from the last successful read; empty when there was none."""
     saved = cache.get(_key("days"))
     return saved["days"] if saved else {}

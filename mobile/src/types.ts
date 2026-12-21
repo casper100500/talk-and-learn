@@ -185,6 +185,19 @@ export type AiStatus = {
   spending: Spending | null;
 };
 
+/** How long the money lasts with days like the usual practice days. */
+export type PracticeForecast = {
+  days_counted: number;
+  calls_per_day: number;
+  per_day: number;
+  per_month: number;
+  /** null: no limit is set on the PC. */
+  days_left: number | null;
+  days_to_reset: number;
+  /** The day the monthly limit starts again, YYYY-MM-DD. */
+  resets_on: string;
+};
+
 export type Spending = {
   state: 'ok' | 'near' | 'reached' | 'no_price';
   /** openai: with the amounts OpenAI reports; app: only the app's own count. */
@@ -200,7 +213,8 @@ export type Spending = {
   /** Reported by OpenAI but not counted by this app: older requests or other uses of the key. */
   elsewhere: number;
   per_call: number | null;
-  calls_left: number | null;
+  /** null before the first practice day with OpenAI. */
+  practice: PracticeForecast | null;
 };
 
 /** Today's online AI requests, shared by every learner of the PC. */

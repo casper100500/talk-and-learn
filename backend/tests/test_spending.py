@@ -195,7 +195,7 @@ def test_card_shows_the_amounts(auth_client, user):
     assert (data["spent"], data["limit"], data["left"]) == (0.034, 0.1, 0.066)
     assert (data["chat"], data["review"], data["other"]) == (0.01, 0.02, 0.004)
     assert data["today"] == 0.034
-    assert (data["per_call"], data["calls_left"]) == (0.015, 4)
+    assert data["per_call"] == 0.015
     assert (data["elsewhere"], data["origin"]) == (0, "app")
 
 
@@ -217,7 +217,7 @@ def test_card_before_the_first_request(auth_client):
     data = auth_client.get("/api/tutor/ai/").data["spending"]
 
     assert (data["spent"], data["left"], data["state"]) == (0, 0.1, "ok")
-    assert (data["per_call"], data["calls_left"]) == (None, None)
+    assert (data["per_call"], data["practice"]) == (None, None)
 
 
 def test_no_card_with_another_provider(auth_client, settings):
@@ -317,3 +317,53 @@ def test_a_new_month_starts_at_zero():
     data = spending_status()
 
     assert (data["spent"], data["chat"], data["state"]) == (0, 0, "ok")
+
+
+def practise(user, days_ago, cost, calls=1):
+    """Record a day with real calls that cost this much in total."""
+    when = datetime.now(UTC) - timedelta(days=days_ago)
+    PaidRequest.objects.filter(id=spend(cost).id).update(created_at=when)
+    for _ in range(calls):
+        call = Conversation.objects.create(user=user, language="en")
+        run = ModelRun.objects.create(
+            conversation=call, provider="openai", model="chat-model", success=True
+        )
+        ModelRun.objects.filter(id=run.id).update(created_at=when)
+
+
+def test_forecast_uses_the_average_of_finished_practice_days(user, settings):
+    """Verify today's unfinished practice and days without a call do not change the average."""
+    settings.OPENAI_SPEND_LIMIT_USD = Decimal(1)
+    practise(user, 40, "0.01", calls=1)  # last month still tells what a day costs
+    practise(user, 41, "0.03", calls=3)
+    PaidRequest.objects.filter(id=spend("0.5", "other").id).update(
+        created_at=datetime.now(UTC) - timedelta(days=42)
+    )
+    practise(user, 0, "0.001")
+
+    data = spending_status()["practice"]
+
+    assert (data["days_counted"], data["calls_per_day"]) == (2, 2)
+    assert (data["per_day"], data["per_month"]) == (Decimal("0.02"), Decimal("0.6"))
+    assert data["days_left"] == 49  # (1 - 0.001) / 0.02
+    assert data["resets_on"].day == 1
+    assert 1 <= data["days_to_reset"] <= 31
+
+
+def test_forecast_on_the_first_practice_day(auth_client, user):
+    """Verify today counts when it is the only practice day."""
+    practise(user, 0, "0.04", calls=2)
+
+    data = auth_client.get("/api/tutor/ai/").data["spending"]["practice"]
+
+    assert (data["days_counted"], data["calls_per_day"], data["days_left"]) == (1, 2, 1)
+
+
+def test_forecast_without_a_limit(user, settings):
+    """Verify the cost of a day is known, but no number of days left."""
+    settings.OPENAI_SPEND_LIMIT_USD = Decimal(0)
+    practise(user, 0, "0.04")
+
+    data = spending_status()["practice"]
+
+    assert (data["per_day"], data["days_left"]) == (Decimal("0.04"), None)

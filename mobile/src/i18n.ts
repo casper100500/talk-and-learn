@@ -141,8 +141,18 @@ const en = {
   money: (dollars: number, digits: number) => `$${dollars.toFixed(digits)}`,
   spendTitle: 'OpenAI spending',
   spendOf: (limit: string) => `of ${limit}`,
-  spendLeft: (left: string, calls: number | null) =>
-    calls === null ? `${left} left` : `${left} left, about ${calls} more call${calls === 1 ? '' : 's'}`,
+  spendLeft: (left: string) => `${left} left`,
+  spendDaysLeft: (days: number) =>
+    days < 1 ? 'Less than one practice day left' : `About ${days} practice day${days === 1 ? '' : 's'} left`,
+  spendUntilReset: (day: string) => `You can practise every day until ${day}. Then the limit starts again.`,
+  spendRunsOut: (days: number, day: string) =>
+    `If you practise every day, it lasts about ${days} day${days === 1 ? '' : 's'}. The limit starts again on ${day}.`,
+  spendAllMonth: (cost: string) => `Practising every day for a month would cost about ${cost}.`,
+  spendPerDay: (cost: string, days: number, calls: string) =>
+    `A practice day costs you about ${cost} (from ${days} day${days === 1 ? '' : 's'}, with ${calls} call${calls === '1' ? '' : 's'} a day).`,
+  spendNoPractice: 'After your first call, you will see here how many practice days are left.',
+  spendMore: 'Show details ▾',
+  spendLess: 'Hide details ▴',
   spendToday: 'Today',
   spendChat: 'Talking with Mira',
   spendReview: 'Call reviews',
@@ -307,8 +317,18 @@ const fr: Strings = {
   money: (dollars, digits) => `${dollars.toFixed(digits).replace('.', ',')} $`,
   spendTitle: 'Dépenses OpenAI',
   spendOf: (limit) => `sur ${limit}`,
-  spendLeft: (left, calls) =>
-    calls === null ? `Il reste ${left}` : `Il reste ${left}, environ ${calls} appel${calls > 1 ? 's' : ''}`,
+  spendLeft: (left) => `il reste ${left}`,
+  spendDaysLeft: (days) =>
+    days < 1 ? "Il reste moins d'un jour de pratique" : `Il reste environ ${days} jour${days > 1 ? 's' : ''} de pratique`,
+  spendUntilReset: (day) => `Vous pouvez pratiquer chaque jour jusqu'au ${day}. Ensuite, la limite repart à zéro.`,
+  spendRunsOut: (days, day) =>
+    `En pratiquant chaque jour, cela dure environ ${days} jour${days > 1 ? 's' : ''}. La limite repart à zéro le ${day}.`,
+  spendAllMonth: (cost) => `Pratiquer chaque jour pendant un mois coûterait environ ${cost}.`,
+  spendPerDay: (cost, days, calls) =>
+    `Un jour de pratique vous coûte environ ${cost} (sur ${days} jour${days > 1 ? 's' : ''}, avec ${calls} appel${calls === '1' ? '' : 's'} par jour).`,
+  spendNoPractice: 'Après votre premier appel, vous verrez ici combien de jours de pratique il reste.',
+  spendMore: 'Afficher les détails ▾',
+  spendLess: 'Masquer les détails ▴',
   spendToday: "Aujourd'hui",
   spendChat: 'Conversations avec Mira',
   spendReview: "Bilans d'appel",
