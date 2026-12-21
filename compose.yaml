@@ -60,6 +60,7 @@ services:
       OPENROUTER_REVIEW_MODEL: ${OPENROUTER_REVIEW_MODEL:-}
       OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-}
       SPEECH_URL: http://speech:9000
+      LANGUAGETOOL_URL: http://languagetool:8010
     ports:
       - "8000:8000"
     volumes:
@@ -90,6 +91,19 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health', timeout=2)"]
       interval: 5s
       timeout: 3s
+      retries: 20
+
+  # Grammar checker (LanguageTool, open source) for quick corrections after a call. Optional:
+  # when it is not running, the review comes from the AI alone.
+  languagetool:
+    image: erikvl87/languagetool:6.8-dockerupdate-1
+    environment:
+      Java_Xms: 256m
+      Java_Xmx: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8010/v2/languages || curl -fs -o /dev/null http://localhost:8010/v2/languages"]
+      interval: 10s
+      timeout: 5s
       retries: 20
 
   mobile:

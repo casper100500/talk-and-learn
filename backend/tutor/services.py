@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from .chat_models import default_chat_model, fits_provider, review_model
 from .corrections import call_corrections, line_correction, normalize_text, says_goodbye
+from .grammar import quick_corrections
 from .languages import LANGUAGES, get_language
 from .llm import get_client
 from .memory import build_briefing
@@ -440,8 +441,12 @@ class Tutor:
             "reviewed": True,
         }
 
-    def _review_call(self, language: str, turns: list) -> list[dict]:
-        """All mistakes of the call in one request, then one request to double-check them."""
+    def _review_call(
+        self, language: str, turns: list, hints: dict[int, dict] | None = None
+    ) -> list[dict]:
+        """All mistakes of the call in one request, then one request to double-check them.
+
+        hints: what the grammar checker found, by learner line (from 0)."""
         lines, numbered, tutor_said = [], [], ""
         for index, turn in enumerate(turns):
             if turn.role == "assistant":
@@ -454,16 +459,21 @@ class Tutor:
                 if index + 1 < len(turns) and turns[index + 1].role == "assistant"
                 else ""
             )
+            hint = (hints or {}).get(len(lines) - 1)
+            checker = "".join(
+                f"\n   (grammar checker: {m['wrong']} -> {m['right']})"
+                for m in (hint["mistakes"] if hint else [])
+            )
             numbered.append(
                 f"{len(lines)}. (tutor had said: {tutor_said})\n"
-                f"   Learner: {turn.content}\n   (tutor answered: {answer})"
+                f"   Learner: {turn.content}\n   (tutor answered: {answer}){checker}"
             )
         if not lines:
             return []
         data = json.loads(
             self._chat(
                 [
-                    {"role": "system", "content": call_review_prompt(language)},
+                    {"role": "system", "content": call_review_prompt(language, bool(hints))},
                     {"role": "user", "content": "\n".join(numbered)},
                 ],
                 timeout=REVIEW_TIMEOUT,
@@ -507,11 +517,13 @@ class Tutor:
         language = get_language(conversation.language).name
         turns = list(conversation.turns.order_by("created_at", "id"))
         learner_lines = [turn.content for turn in turns if turn.role == "user"]
+        hints: dict[int, dict] = {}
 
         def review():
+            hints.update(quick_corrections(conversation.language, learner_lines))
             for _attempt in range(2):  # free models are sometimes busy: one retry
                 try:
-                    return self._review_call(language, turns)
+                    return self._review_call(language, turns, hints)
                 except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
                     continue
             return None
@@ -551,7 +563,8 @@ class Tutor:
             return {
                 "summary": refusal(review_model())
                 or "The AI review could not run this time (the free models were busy). Your call was saved.",
-                "corrections": [],
+                # What the grammar checker found is still worth reading; it is not a full review.
+                "corrections": list(hints.values()),
                 "title": overview["title"],
                 "reviewed": False,
             }

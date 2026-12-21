@@ -143,6 +143,10 @@ class ReviewSerializer(serializers.Serializer):
     turns = TurnSerializer(many=True)
 
 
+class QuickCorrectionsSerializer(serializers.Serializer):
+    corrections = CorrectionSerializer(many=True)
+
+
 class AiUsageSerializer(serializers.Serializer):
     provider = serializers.ChoiceField(choices=("openrouter", "openai", "ollama"))
     requests = serializers.IntegerField(allow_null=True)

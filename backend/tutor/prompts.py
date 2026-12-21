@@ -199,8 +199,12 @@ MISTAKE_CATEGORIES = (
 )
 
 
-def call_review_prompt(language: str) -> str:
+def call_review_prompt(language: str, with_checker: bool = False) -> str:
     """Whole-call review for hosted models, which handle long JSON and see the context."""
+    checker = (
+        "Some lines have suggestions from a grammar checker. It misses many mistakes and is sometimes "
+        "wrong: use only the suggestions that are right, and look for all other mistakes yourself. "
+    )
     return (
         f"You are an expert {language} teacher reviewing what a learner said during a spoken practice "
         "call. Each learner line was written down by speech recognition: ignore punctuation, capital "
@@ -209,7 +213,9 @@ def call_review_prompt(language: str) -> str:
         f"spoken {language} is fine. The speaker's gender is unknown, so never change agreement with "
         "the speaker. After each learner line you see the tutor's answer: when the tutor corrected the "
         "learner there (for example 'On dit plutôt …'), that mistake must be in your list unless the "
-        "tutor was clearly wrong. Find every real grammar or vocabulary mistake: verb tense and form, gender and "
+        "tutor was clearly wrong. "
+        f"{checker if with_checker else ''}"
+        "Find every real grammar or vocabulary mistake: verb tense and form, gender and "
         "articles, prepositions, agreement, word order, wrong or unnatural word choice. For each "
         "learner line with at least one mistake, return the whole line corrected (change nothing else) "
         "and one entry per mistake: wrong = the shortest exact words from the learner's line that are "

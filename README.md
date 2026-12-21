@@ -147,6 +147,7 @@ All settings live in `.env`; `.env.example` describes each one.
 | `OPENROUTER_FALLBACK_MODELS` | Preferred models, tried first and in this order |
 | `OPENAI_API_KEY` | Your OpenAI key, only with `LLM_PROVIDER=openai` |
 | `OPENAI_MODEL`, `OPENAI_REVIEW_MODEL` | OpenAI models for the live chat and for the review |
+| `OPENAI_REASONING_EFFORT` | How long the OpenAI model may think: `low` (fast and cheap), `medium`, `high` or `default` |
 | `OPENAI_SPEND_LIMIT_USD` | OpenAI requests stop when this month cost this many US dollars; empty means no limit |
 | `OPENAI_ADMIN_KEY` | Optional OpenAI admin key with only "Usage API Scope: Read", to show the spending OpenAI reports |
 | `OPENAI_KEY_ID` | Optional tracking ID (`key_…`) of `OPENAI_API_KEY`, to leave out other keys of the account |
@@ -214,6 +215,7 @@ backend/
     prompts.py    everything the models are told
     services.py   replies, ending a call, the review
     corrections.py  rules that decide which corrections are real
+    grammar.py    quick corrections from LanguageTool
     memory.py     notes about earlier calls and weak points
     speech.py     clients of the speech service
   practice/     saved mistakes, exercises and quizzes

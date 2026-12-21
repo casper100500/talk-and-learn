@@ -13,6 +13,8 @@ A language is configuration, not new code. Add one entry in each place:
 6. `backend/learning/management/commands/seed_demo.py`: a "fix the sentence" lesson.
 7. Optional: `CONFUSABLE` word groups in `backend/practice/exercises.py`, which give gap
    exercises a third, look-alike option.
+8. Optional: quick corrections work if LanguageTool knows the language; when its code differs
+   from the app's, add it to `CHECKER_LANGUAGES` in `backend/tutor/grammar.py`.
 
 Then create the migration (the language choices change) and test with real calls,
 because models differ a lot from one language to another:

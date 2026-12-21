@@ -146,6 +146,8 @@ OLLAMA_REVIEW_MODEL = os.getenv("OLLAMA_REVIEW_MODEL") or OLLAMA_MODEL
 # Chat models the learner may pick in a call must fit on the GPU (6 GB card by default).
 CHAT_MODEL_MAX_GB = float(os.getenv("CHAT_MODEL_MAX_GB", "5.5"))
 SPEECH_URL = os.getenv("SPEECH_URL", "http://localhost:9000").rstrip("/")
+# LanguageTool, a grammar checker for quick corrections after a call; empty = not used.
+LANGUAGETOOL_URL = os.getenv("LANGUAGETOOL_URL", "").rstrip("/")
 
 # Where Mira's text comes from: "openrouter" (free hosted models, default), "openai" (paid
 # models, with your own OpenAI key) or "ollama" (local models).
@@ -153,11 +155,13 @@ LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").strip().lower()
 
 OPENAI_URL = os.getenv("OPENAI_URL", "https://api.openai.com/v1").rstrip("/")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-# A small, fast model for the live chat; a stronger one for the review at the end.
+# One small model for the live chat and the review: gpt-6.1-terra reviews cost 10 times more.
 OPENAI_MODEL = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
-OPENAI_REVIEW_MODEL = os.getenv("OPENAI_REVIEW_MODEL") or "gpt-6.1-terra"
-# Optional: how long a thinking model may think (for example "low"); empty = model default.
-OPENAI_REASONING_EFFORT = os.getenv("OPENAI_REASONING_EFFORT", "").strip()
+OPENAI_REVIEW_MODEL = os.getenv("OPENAI_REVIEW_MODEL") or "gpt-6-luna"
+# How long the model may think. "low" is faster and cheaper; "default" = the model decides.
+OPENAI_REASONING_EFFORT = (os.getenv("OPENAI_REASONING_EFFORT") or "low").strip()
+if OPENAI_REASONING_EFFORT == "default":
+    OPENAI_REASONING_EFFORT = ""
 # Optional: an admin key with only "Usage API Scope: Read", to show the spending OpenAI reports.
 OPENAI_ADMIN_KEY = os.getenv("OPENAI_ADMIN_KEY", "").strip()
 # Optional: the tracking ID (key_...) of OPENAI_API_KEY, to leave out the account's other keys.

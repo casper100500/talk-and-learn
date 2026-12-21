@@ -18,7 +18,8 @@ import { colors, styles } from './theme';
 import { Flag } from './Flag';
 import { PracticeLanguage } from './languages';
 import { modelLabel } from './ModelPicker';
-import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, CallStart, FinishedConversation, Transcript, VoiceReply } from './types';
+import { QuickCorrections } from './QuickCorrections';
+import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, CallStart, FinishedConversation, Transcript, VoiceReply, Correction } from './types';
 
 export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
 
@@ -78,6 +79,8 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [review, setReview] = useState<Review>();
   // Review that opens once Mira has finished saying goodbye.
   const [pendingReview, setPendingReview] = useState<Review>();
+  /** What the grammar checker found, shown while the AI writes the review. */
+  const [quick, setQuick] = useState<Correction[]>([]);
   const [error, setError] = useState('');
   const [subtitles, setSubtitles] = useState(false);
   // Model name and step timings: only when the learner turned them on in Settings.
@@ -289,9 +292,17 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     }
   }
 
+  /** First corrections within about a second; without them the waiting screen is just simpler. */
+  function fetchQuickCorrections(id: number) {
+    api<{ corrections: Correction[] }>(`/tutor/conversations/${id}/quick-corrections/`, {}, token)
+      .then((result) => setQuick(result.corrections))
+      .catch(() => undefined);
+  }
+
   /** Mira is saying goodbye: fetch the review now; it appears once she has finished speaking. */
   function reviewWhileSayingGoodbye(id: number, said: ChatMessage[]) {
     setReviewing(true);
+    fetchQuickCorrections(id);
     api<FinishedConversation>(`/tutor/conversations/${id}/finish/`, { method: 'POST' }, token)
       .then((result) => setPendingReview({ feedback: result.feedback, score: result.score, messages: result.turns }))
       .catch(() => setPendingReview({
@@ -311,6 +322,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       return;
     }
     setFinishing(true);
+    fetchQuickCorrections(conversationId);
     try {
       const result = await api<FinishedConversation>(`/tutor/conversations/${conversationId}/finish/`, { method: 'POST' }, token);
       setReview({ feedback: result.feedback, score: result.score, messages: result.turns });
@@ -342,7 +354,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const waitingForReview = finishing || ((reviewing || !!pendingReview) && !speaking && !voice.preparing);
   if (review) return <ReviewScreen review={review} onExit={onExit} language={language} token={token} backLabel={t.calls} />;
   if (ringing) return <CallingScreen language={language} onCancel={leaveCall} />;
-  if (waitingForReview) return <PreparingReview t={t} />;
+  if (waitingForReview) return <PreparingReview t={t} quick={quick} />;
 
   const isRecording = recorderState.isRecording;
   const wrapping = finishing || reviewing || !!pendingReview;
@@ -486,14 +498,15 @@ function CallProgress({ done }: { done: number }) {
 }
 
 /** After the call: its own quiet screen while the review is written on the PC. */
-function PreparingReview({ t }: { t: Strings }) {
+function PreparingReview({ t, quick }: { t: Strings; quick: Correction[] }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.callPage, { alignItems: 'center', justifyContent: 'center', gap: 18, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.callPage, { alignItems: 'center', justifyContent: 'center', gap: 18, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
       <StatusBar style="light" />
       <ActivityIndicator color="#C9B8F2" size="large" />
       <Text style={{ color: '#FFF', fontSize: 24, fontWeight: '900' }}>{t.callEnded}</Text>
       <Text style={{ color: '#C9B8F2', fontSize: 16, textAlign: 'center', paddingHorizontal: 40, lineHeight: 22 }}>{t.preparingReview}</Text>
+      {quick.length > 0 ? <QuickCorrections corrections={quick} t={t} /> : null}
     </View>
   );
 }

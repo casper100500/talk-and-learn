@@ -21,6 +21,7 @@ from .ai_status import (
     openrouter_free_tier,
 )
 from .chat_models import chat_models, default_chat_model, provider, review_model
+from .grammar import quick_corrections, warm_up
 from .languages import get_language
 from .memory import recent_notes, weak_points
 from .models import Conversation, ConversationTurn, ModelRun
@@ -34,6 +35,7 @@ from .serializers import (
     DetailSerializer,
     ForgottenSerializer,
     MemorySerializer,
+    QuickCorrectionsSerializer,
     ReviewSerializer,
     TranscriptSerializer,
     TurnResponseSerializer,
@@ -94,6 +96,7 @@ class TutorCallStartView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         model = data.get("model") or default_chat_model()
+        warm_up(data["language"])
         reply = self.tutor.opening(request.user, data["language"], model)
         conversation = get_or_create_conversation(request.user, data, opening=reply.content)
         ModelRun.objects.create(
@@ -331,6 +334,24 @@ class TutorFinishView(APIView):
         conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
         complete_conversation(conversation, self.tutor)
         return Response(review_payload(conversation))
+
+
+class QuickCorrectionsView(APIView):
+    """First corrections from the grammar checker, shown while the AI writes the review."""
+
+    @extend_schema(
+        summary="Quick grammar corrections of a call",
+        responses={200: QuickCorrectionsSerializer},
+    )
+    def get(self, request, conversation_id):
+        conversation = get_object_or_404(Conversation, id=conversation_id, user=request.user)
+        lines = list(
+            conversation.turns.filter(role=ConversationTurn.Role.USER)
+            .order_by("created_at", "id")
+            .values_list("content", flat=True)
+        )
+        found = quick_corrections(conversation.language, lines)
+        return Response({"corrections": list(found.values())})
 
 
 class AiUsageView(APIView):
