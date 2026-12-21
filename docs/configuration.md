@@ -4,7 +4,7 @@ All settings live in `.env`; `.env.example` describes each one.
 
 | Setting | Meaning |
 |---|---|
-| `EXPO_PUBLIC_API_URL` | Where the phone finds the backend |
+| `EXPO_PUBLIC_API_URL` | Where the phone finds the backend. In development the app uses the address you opened it from, so home Wi-Fi and Tailscale both work |
 | `LLM_PROVIDER` | Who writes Mira's answers until the learner chooses: `openrouter` (default, free models), `openai` (paid models) or `ollama` (local models) |
 | `OPENROUTER_API_KEY` | Your OpenRouter key |
 | `OPENROUTER_MODEL`, `OPENROUTER_REVIEW_MODEL` | `auto` (default), or one model id for the live chat and for the review |
