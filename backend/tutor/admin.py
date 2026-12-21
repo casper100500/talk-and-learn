@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Conversation, ConversationTurn, ModelRun
+from .models import Conversation, ConversationTurn, ModelRun, PaidRequest
 
 
 class ConversationTurnInline(admin.TabularInline):
@@ -30,3 +30,9 @@ class ModelRunAdmin(admin.ModelAdmin):
         "error",
         "created_at",
     )
+
+
+@admin.register(PaidRequest)
+class PaidRequestAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "model", "purpose", "input_tokens", "output_tokens", "cost")
+    list_filter = ("purpose", "model")

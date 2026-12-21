@@ -138,6 +138,23 @@ const en = {
   aiCheckOk: (model: string, ms: number) => `Now using ${model}. It answered in ${(ms / 1000).toFixed(1)} s.`,
   aiCheckFailed: 'No model answered right now. Try again later.',
   aiNote: 'The model is chosen on the PC, not in the app.',
+  money: (dollars: number, digits: number) => `$${dollars.toFixed(digits)}`,
+  spendTitle: 'OpenAI spending',
+  spendOf: (limit: string) => `of ${limit}`,
+  spendLeft: (left: string, calls: number | null) =>
+    calls === null ? `${left} left` : `${left} left, about ${calls} more call${calls === 1 ? '' : 's'}`,
+  spendToday: 'Today',
+  spendChat: 'Talking with Mira',
+  spendReview: 'Call reviews',
+  spendOther: 'Quizzes and checks',
+  spendPerCall: 'Average per call',
+  spendSince: (day: string) => `Counted by this app since ${day}. Other uses of the key are not included.`,
+  spendNothing: 'No OpenAI request has been counted yet.',
+  spendWarnings: {
+    near: 'Almost at your limit. When it is reached, Mira stops using OpenAI.',
+    reached: 'The limit is reached. Mira does not use OpenAI until you raise it on the PC.',
+    no_price: 'The price of a model is not known, so the spending cannot be counted correctly. Add it on the PC.',
+  },
 };
 
 type Strings = typeof en;
@@ -283,6 +300,23 @@ const fr: Strings = {
   aiCheckOk: (model, ms) => `Modèle utilisé : ${model}. Réponse en ${(ms / 1000).toFixed(1).replace('.', ',')} s.`,
   aiCheckFailed: "Aucun modèle n'a répondu. Réessayez plus tard.",
   aiNote: "Le modèle est choisi sur le PC, pas dans l'application.",
+  money: (dollars, digits) => `${dollars.toFixed(digits).replace('.', ',')} $`,
+  spendTitle: 'Dépenses OpenAI',
+  spendOf: (limit) => `sur ${limit}`,
+  spendLeft: (left, calls) =>
+    calls === null ? `Il reste ${left}` : `Il reste ${left}, environ ${calls} appel${calls > 1 ? 's' : ''}`,
+  spendToday: "Aujourd'hui",
+  spendChat: 'Conversations avec Mira',
+  spendReview: "Bilans d'appel",
+  spendOther: 'Quiz et vérifications',
+  spendPerCall: 'Moyenne par appel',
+  spendSince: (day) => `Compté par cette application depuis le ${day}. Les autres usages de la clé ne sont pas inclus.`,
+  spendNothing: "Aucune requête OpenAI n'a encore été comptée.",
+  spendWarnings: {
+    near: "Limite presque atteinte. Ensuite, Mira n'utilisera plus OpenAI.",
+    reached: "La limite est atteinte. Mira n'utilise plus OpenAI tant que vous ne l'augmentez pas sur le PC.",
+    no_price: "Le prix d'un modèle est inconnu : les dépenses ne peuvent pas être comptées correctement. Ajoutez-le sur le PC.",
+  },
 };
 
 const STRINGS: Record<LanguageCode, Strings> = { en, fr };

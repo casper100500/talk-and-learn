@@ -366,7 +366,7 @@ class AiStatusView(APIView):
 
     @extend_schema(summary="Mira's AI: provider, model and usage", responses=AiStatusSerializer)
     def get(self, request):
-        return Response(ai_status())
+        return Response(AiStatusSerializer(ai_status()).data)
 
 
 class AiCheckView(APIView):
@@ -378,7 +378,7 @@ class AiCheckView(APIView):
         responses={200: AiStatusSerializer},
     )
     def post(self, request):
-        return Response(check_ai())
+        return Response(AiStatusSerializer(check_ai()).data)
 
 
 RECENT_CALLS = 30

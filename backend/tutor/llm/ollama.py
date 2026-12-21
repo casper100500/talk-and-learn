@@ -19,6 +19,7 @@ class OllamaClient:
         json_format: bool = False,
         options: dict | None = None,
         reasoning: str = "minimal",
+        purpose: str = "chat",
     ) -> ChatResult:
         # think=False: thinking models (qwen3) would otherwise reason for seconds before a
         # one-line reply; models without thinking accept and ignore it.

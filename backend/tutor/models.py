@@ -81,3 +81,26 @@ class AiUsage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.day} {self.provider}: {self.requests}"
+
+
+class PaidRequest(models.Model):
+    """One answered OpenAI request and its price, shared by every learner of this PC."""
+
+    class Purpose(models.TextChoices):
+        CHAT = "chat", "Talking with Mira"
+        REVIEW = "review", "Call review and notes"
+        OTHER = "other", "Quizzes and checks"
+
+    model = models.CharField(max_length=100)
+    purpose = models.CharField(max_length=10, choices=Purpose.choices, default=Purpose.CHAT)
+    input_tokens = models.PositiveIntegerField()
+    output_tokens = models.PositiveIntegerField()
+    # US dollars; null when the model had no known price.
+    cost = models.DecimalField(max_digits=14, decimal_places=9, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self) -> str:
+        return f"{self.model} {self.purpose}: ${self.cost}"

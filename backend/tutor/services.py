@@ -31,6 +31,7 @@ from .prompts import (
     summary_prompt,
     system_prompt,
 )
+from .spending import PaidRequestRefused, refusal
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,7 @@ class Tutor:
         options: dict | None = None,
         model: str | None = None,
         reasoning: str = "minimal",
+        purpose: str = "chat",
     ) -> str:
         """One request to the configured provider (see tutor.llm); returns the answer text."""
         result = get_client().chat(
@@ -113,6 +115,7 @@ class Tutor:
             options=options,
             model=model or default_chat_model(),
             reasoning=reasoning,
+            purpose=purpose,
         )
         self._last.used = (result.provider, result.model)
         return result.content
@@ -146,7 +149,7 @@ class Tutor:
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             return TutorReply(
-                language.opening,
+                str(exc) if isinstance(exc, PaidRequestRefused) else language.opening,
                 "fallback",
                 model,
                 int((perf_counter() - started) * 1000),
@@ -230,15 +233,17 @@ class Tutor:
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             last_message = request["last_message"]
+            if isinstance(exc, PaidRequestRefused):
+                content = str(exc)
+            elif mode == "closing":
+                content = language.farewell
+            else:
+                content = (
+                    "Sorry, my AI gave no answer just now, but your message was saved. "
+                    f"You said: “{last_message}” Please say something again in a moment."
+                )
             return TutorReply(
-                content=(
-                    language.farewell
-                    if mode == "closing"
-                    else (
-                        "Sorry, my AI gave no answer just now, but your message was saved. "
-                        f"You said: “{last_message}” Please say something again in a moment."
-                    )
-                ),
+                content=content,
                 provider="fallback",
                 model=model,
                 latency_ms=int((perf_counter() - started) * 1000),
@@ -327,6 +332,7 @@ class Tutor:
                     json_format=True,
                     options=STRICT,
                     model=review_model(),
+                    purpose="review",
                 )
             )
             return data.get("valid") is True
@@ -351,6 +357,7 @@ class Tutor:
                 timeout=REVIEW_TIMEOUT,
                 options={"temperature": 0.2, "num_predict": 90, "repeat_penalty": 1.15},
                 model=review_model(),
+                purpose="review",
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return ""
@@ -367,6 +374,7 @@ class Tutor:
                 json_format=True,
                 options=STRICT,
                 model=review_model(),
+                purpose="review",
             )
         )
         item = line_correction(line, data)
@@ -414,6 +422,7 @@ class Tutor:
                 timeout=REVIEW_TIMEOUT,
                 options={"temperature": 0.3, "num_predict": 70, "repeat_penalty": 1.15},
                 model=review_model(),
+                purpose="review",
             ).strip()
             answered += 1
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
@@ -461,6 +470,7 @@ class Tutor:
                 json_format=True,
                 options={"temperature": 0},
                 model=review_model(),
+                purpose="review",
                 reasoning=REVIEW_REASONING,
             )
         )
@@ -482,6 +492,7 @@ class Tutor:
                     json_format=True,
                     options={"temperature": 0},
                     model=review_model(),
+                    purpose="review",
                     reasoning=REVIEW_REASONING,
                 )
             )
@@ -521,6 +532,7 @@ class Tutor:
                         json_format=True,
                         options={"temperature": 0.3},
                         model=review_model(),
+                        purpose="review",
                     )
                 )
                 return {
@@ -537,7 +549,8 @@ class Tutor:
         if corrections is None:
             # Never present a failed review as "no mistakes".
             return {
-                "summary": "The AI review could not run this time (the free models were busy). Your call was saved.",
+                "summary": refusal(review_model())
+                or "The AI review could not run this time (the free models were busy). Your call was saved.",
                 "corrections": [],
                 "title": overview["title"],
                 "reviewed": False,

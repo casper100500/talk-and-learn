@@ -11,6 +11,7 @@ from .chat_models import default_chat_model, provider, uses_openrouter
 from .llm import get_client
 from .llm import openrouter as router
 from .models import AiUsage, ModelRun
+from .spending import spending_status
 
 # OpenRouter's published free-model limits: 50 requests a day on a free-tier key (less than
 # 10 credits bought), 1000 a day once 10 credits were bought; 20 a minute in both cases.
@@ -78,6 +79,7 @@ def ai_status() -> dict:
         "refused_today": usage.rate_limited if usage else 0,
         "daily_limit": daily_limit(),
         "check": check,
+        "spending": spending_status(),
     }
 
 
@@ -94,7 +96,9 @@ def check_ai() -> dict:
         router.forget_busy_models(model)
     started = perf_counter()
     try:
-        result = get_client().chat(CHECK_MESSAGE, timeout=CHECK_TIMEOUT, model=model)
+        result = get_client().chat(
+            CHECK_MESSAGE, timeout=CHECK_TIMEOUT, model=model, purpose="other"
+        )
         check = {"ok": True, "model": result.model, "error": ""}
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
         check = {"ok": False, "model": "", "error": str(exc)[:200]}

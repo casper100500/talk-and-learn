@@ -9,6 +9,7 @@ import { api } from './api';
 import { Flag } from './Flag';
 import { strings } from './i18n';
 import { LANGUAGES, PracticeLanguage } from './languages';
+import { SpendingCard } from './SpendingCard';
 import { colors, styles } from './theme';
 import { AiStatus, Level, User } from './types';
 import * as SecureStore from 'expo-secure-store';
@@ -206,8 +207,9 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
                 </View>
               ) : null}
             </View>
+            {ai.spending ? <SpendingCard spending={ai.spending} t={t} /> : null}
             {ai.refused_today > 0 ? <Text style={[s.hint, { color: '#C2410C' }]}>{t.busy(ai.refused_today)}</Text> : null}
-            {ai.check ? (
+            {ai.check && ai.spending?.state !== 'reached' ? (
               <Text style={[s.result, !ai.check.ok && s.resultBad]}>
                 {ai.check.ok ? t.aiCheckOk(modelLabel(ai.check.model), ai.check.latency_ms) : t.aiCheckFailed}
               </Text>

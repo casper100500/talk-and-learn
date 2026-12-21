@@ -147,6 +147,7 @@ All settings live in `.env`; `.env.example` describes each one.
 | `OPENROUTER_FALLBACK_MODELS` | Preferred models, tried first and in this order |
 | `OPENAI_API_KEY` | Your OpenAI key, only with `LLM_PROVIDER=openai` |
 | `OPENAI_MODEL`, `OPENAI_REVIEW_MODEL` | OpenAI models for the live chat and for the review |
+| `OPENAI_SPEND_LIMIT_USD` | OpenAI requests stop after this many US dollars in total; empty means no limit |
 
 Free models are often busy, and sometimes one stops being free. With `auto` the backend
 reads the list of free models from OpenRouter, asks the preferred ones first, moves on
@@ -157,7 +158,10 @@ learner never picks a model; that is a server setting.
 
 The free models have a daily limit of requests (50 with a new OpenRouter key). When that
 is not enough, set `LLM_PROVIDER=openai` and `OPENAI_API_KEY`: a short call then costs
-well under one cent.
+well under one cent. Settings then also shows what the requests cost so far,
+and `OPENAI_SPEND_LIMIT_USD` stops them at an amount you choose. This is the app's own
+count, from the tokens OpenAI reports and the prices in `backend/config/settings.py`;
+other uses of the same key are not in it.
 
 Models ending in `:free` cost nothing but have a daily request limit, and their
 providers may log prompts. Allow free endpoints in OpenRouter's privacy settings,

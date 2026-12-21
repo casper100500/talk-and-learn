@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -157,6 +158,17 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
 OPENAI_REVIEW_MODEL = os.getenv("OPENAI_REVIEW_MODEL") or "gpt-6.1-terra"
 # Optional: how long a thinking model may think (for example "low"); empty = model default.
 OPENAI_REASONING_EFFORT = os.getenv("OPENAI_REASONING_EFFORT", "").strip()
+# US dollars. OpenAI requests stop when the app has counted this much; empty or 0 = no limit.
+OPENAI_SPEND_LIMIT_USD = Decimal(
+    (os.getenv("OPENAI_SPEND_LIMIT_USD") or "0").strip().replace(",", ".")
+)
+# US dollars per million tokens, from https://developers.openai.com/api/docs/pricing
+# (Standard, read on 2026-12-21; prompts above 272,000 tokens cost more, ours are far smaller).
+# Update these when OpenAI changes its prices, and add a line for any other model you use.
+OPENAI_PRICES = {
+    "gpt-6-luna": {"input": "0.10", "cached": "0.01", "cache_write": "0.125", "output": "0.50"},
+    "gpt-6.1-terra": {"input": "1.00", "cached": "0.05", "cache_write": "1.25", "output": "5.00"},
+}
 OPENROUTER_URL = os.getenv("OPENROUTER_URL", "https://openrouter.ai/api/v1").rstrip("/")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 # "auto" (default): the backend finds a free model that answers, see tutor/llm/openrouter.py.

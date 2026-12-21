@@ -181,6 +181,23 @@ export type AiStatus = {
   daily_limit: number | null;
   /** The result of the last "check now". */
   check: { ok: boolean; model: string; error: string; latency_ms: number; checked_at: string } | null;
+  /** What the OpenAI requests cost, in US dollars; null with the other providers. */
+  spending: Spending | null;
+};
+
+export type Spending = {
+  state: 'ok' | 'near' | 'reached' | 'no_price';
+  /** null: no limit is set on the PC. */
+  limit: number | null;
+  left: number | null;
+  spent: number;
+  today: number;
+  chat: number;
+  review: number;
+  other: number;
+  per_call: number | null;
+  calls_left: number | null;
+  since: string | null;
 };
 
 /** Today's online AI requests, shared by every learner of the PC. */

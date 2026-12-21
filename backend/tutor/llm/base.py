@@ -1,5 +1,6 @@
 """The one interface every model provider implements."""
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
@@ -12,12 +13,25 @@ import httpx
 _pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix="llm")
 
 
-def post_with_deadline(url: str, *, timeout: float, **kwargs) -> httpx.Response:
-    """POST with a hard limit for the whole request; raises httpx.ReadTimeout after it."""
+def post_with_deadline(
+    url: str,
+    *,
+    timeout: float,
+    on_late: Callable[[httpx.Response], None] | None = None,
+    **kwargs,
+) -> httpx.Response:
+    """POST with a hard limit for the whole request; raises httpx.ReadTimeout after it.
+
+    on_late gets an answer that still arrives after the limit: it is not used, but it is paid.
+    """
     future = _pool.submit(httpx.post, url, timeout=timeout, **kwargs)
     try:
         return future.result(timeout=timeout)
     except FutureTimeout:
+        if on_late:
+            future.add_done_callback(
+                lambda late: None if late.exception() else on_late(late.result())
+            )
         raise httpx.ReadTimeout(f"No answer in {timeout:.0f} seconds") from None
 
 
@@ -44,11 +58,13 @@ class LLMClient(Protocol):
         json_format: bool = False,
         options: dict | None = None,
         reasoning: str = "minimal",
+        purpose: str = "chat",
     ) -> ChatResult:
         """Send the messages and return the answer.
 
         json_format asks for a JSON object. options are sampling settings such as temperature.
         reasoning is how long a thinking model may think first; providers may ignore it.
+        purpose (chat, review or other) only sorts the cost of paid requests.
         Raises httpx.HTTPError or ValueError when no usable answer came back.
         """
         ...

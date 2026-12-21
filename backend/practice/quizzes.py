@@ -19,6 +19,7 @@ from accounts.models import NATIVE_LANGUAGES
 from tutor.chat_models import review_model
 from tutor.languages import get_language
 from tutor.services import Tutor
+from tutor.spending import PaidRequestRefused
 
 from .models import Mistake
 
@@ -194,9 +195,12 @@ def make_quiz(user, language_code: str, kind: str, rng: random.Random | None = N
                     json_format=True,
                     options={"temperature": 0.8},
                     model=review_model(),
+                    purpose="other",
                     reasoning="low",
                 )
             )
+        except PaidRequestRefused:
+            raise  # say why; a second try would be refused too
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             continue
         raw = (

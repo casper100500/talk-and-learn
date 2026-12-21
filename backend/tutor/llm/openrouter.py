@@ -109,6 +109,7 @@ class OpenRouterClient:
         json_format: bool = False,
         options: dict | None = None,
         reasoning: str = "minimal",
+        purpose: str = "chat",
     ) -> ChatResult:
         """Ask the model; when it is busy, ask the next candidate at once.
 

@@ -161,6 +161,22 @@ class AiCheckSerializer(serializers.Serializer):
     checked_at = serializers.DateTimeField()
 
 
+class SpendingSerializer(serializers.Serializer):
+    """What the OpenAI requests cost so far, in US dollars, counted by this app."""
+
+    state = serializers.ChoiceField(choices=("ok", "near", "reached", "no_price"))
+    limit = serializers.FloatField(allow_null=True)
+    left = serializers.FloatField(allow_null=True)
+    spent = serializers.FloatField()
+    today = serializers.FloatField()
+    chat = serializers.FloatField()
+    review = serializers.FloatField()
+    other = serializers.FloatField()
+    per_call = serializers.FloatField(allow_null=True)
+    calls_left = serializers.IntegerField(allow_null=True)
+    since = serializers.DateTimeField(allow_null=True)
+
+
 class AiStatusSerializer(serializers.Serializer):
     provider = serializers.ChoiceField(choices=("openrouter", "openai", "ollama"))
     automatic = serializers.BooleanField(
@@ -177,6 +193,7 @@ class AiStatusSerializer(serializers.Serializer):
     refused_today = serializers.IntegerField()
     daily_limit = serializers.IntegerField(allow_null=True)
     check = AiCheckSerializer(allow_null=True)
+    spending = SpendingSerializer(allow_null=True, help_text="Only with OpenAI.")
 
 
 class CallSummarySerializer(serializers.Serializer):
