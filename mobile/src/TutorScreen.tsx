@@ -74,9 +74,10 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   // The review runs on the PC while Mira says goodbye.
   const [reviewing, setReviewing] = useState(false);
   const voice = useMiraVoice(language, token);
-  const speaking = voice.speaking;
+  // A short pause between two sentences is still Mira's turn: the subtitles and the buttons stay.
+  const speaking = voice.speaking || voice.pausing;
   // Waiting for Mira's audio to arrive looks like thinking, so her mouth only moves with real sound.
-  const thinking = ringing || processing || voice.preparing;
+  const thinking = ringing || processing || voice.starting;
   const [review, setReview] = useState<Review>();
   // Review that opens once Mira has finished saying goodbye.
   const [pendingReview, setPendingReview] = useState<Review>();
@@ -419,7 +420,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const lastMiraIndex = messages.map((message) => message.role).lastIndexOf('assistant');
   const miraLine = lastMiraIndex >= 0 ? messages[lastMiraIndex]!.content : '';
   const youLine = lastMiraIndex > 0 && messages[lastMiraIndex - 1]!.role === 'user' ? messages[lastMiraIndex - 1]!.content : '';
-  const avatarState: MiraState = isRecording ? 'listening' : thinking || waitingForReview ? 'thinking' : speaking ? 'speaking' : 'idle';
+  const avatarState: MiraState = isRecording ? 'listening' : thinking || waitingForReview ? 'thinking' : voice.speaking ? 'speaking' : 'idle';
 
   return (
     <View style={styles.callPage}>
@@ -441,7 +442,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
         </Pressable>
       </View>
       <View style={{ alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, backgroundColor: 'rgba(10,8,24,0.45)' }}>
-        <StepLights labels={t.lights} step={step} timing={timing} voicePreparing={voice.preparing} voiceMs={voice.startDelayMs} />
+        <StepLights labels={t.lights} step={step} timing={timing} voicePreparing={voice.starting} voiceMs={voice.startDelayMs} />
       </View>
       </View>
 

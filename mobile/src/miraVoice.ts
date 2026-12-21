@@ -23,6 +23,8 @@ const STATUS_INTERVAL_MS = 100;
  * `preparing` covers every wait without sound (the AI, server synthesis, the gap before the
  * next sentence); `speaking` is true only while audio is actually playing, so the avatar's
  * mouth and the sound-wave cue match what the learner hears.
+ * `starting` and `pausing` split `preparing`: the wait for a line's first sound, and the short
+ * gap between two of its sentences, when the screen must stay as it is.
  */
 export function useMiraVoice(language: PracticeLanguage, token: string) {
   const player = useAudioPlayer(null, { updateInterval: STATUS_INTERVAL_MS });
@@ -177,5 +179,7 @@ export function useMiraVoice(language: PracticeLanguage, token: string) {
     Speech.stop();
   }, []);
 
-  return { preparing: active && !audible, speaking: audible, startDelayMs, say, begin, add, end, stop };
+  const preparing = active && !audible;
+  const begun = startDelayMs !== undefined;
+  return { preparing, starting: preparing && !begun, pausing: preparing && begun, speaking: audible, startDelayMs, say, begin, add, end, stop };
 }
