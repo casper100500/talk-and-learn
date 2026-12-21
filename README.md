@@ -1,65 +1,38 @@
 # Talk and Learn with Mira
 
-Practise speaking English or French on a voice call with Mira, an AI tutor. She talks
-with you like a friend and corrects you during the call. After the call you get a
-written review of your mistakes, and those mistakes become your quizzes.
+Practise speaking English or French on a video call with Mira, your AI tutor.
+**Free and open source.**
 
-**A year of daily speaking practice costs from nothing to about $2. Apps that offer
-AI conversation cost $40 to $165 a year.**
+## What makes it different
 
-## Why this project exists
+- **Talk about anything, as long as you want.** No fixed program: you choose the topic,
+  and Mira talks with you like a friend.
+- **Every mistake explained.** Mira corrects you during the call, and after it you get
+  a written review with the right sentence and a short rule.
+- **Quizzes from your own mistakes.** Other apps repeat the mistakes of their program.
+  Here you practise what you really said wrong.
+- **Free.** You do not pay for a subscription.
 
-Speaking is the hardest part of a language to practise alone. Apps now offer
-conversation with an AI, but mostly in paid plans of $80 a year or more.
+## Compared with other apps
 
-I wanted to know what such a conversation really costs. So I built one, recorded the
-price of every AI request, and measured it: a short call with its review costs about
-**a tenth of a cent**.
-
-Talk and Learn does three things, not everything:
-
-1. **A voice call.** You choose the topic and the length. Mira corrects one clear
-   mistake per reply and keeps the conversation going.
-2. **A review after the call.** Every mistake with the corrected sentence and a short
-   rule, grouped by kind, with a score.
-3. **Practice from your own mistakes.** They are saved and come back as quizzes.
-
-## Compared with paid apps
-
-| | Talk and Learn | Duolingo Super | Speak Premium | Learna Pro |
+| | Talk and Learn | Duolingo | Speak | Learna |
 | --- | :---: | :---: | :---: | :---: |
 | Video call with an AI tutor | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
 | Free topic and length | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> | ? |
-| Quizzes from your mistakes | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | Plus only | ? |
+| Quizzes from your own mistakes | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | ? |
 | Ready lessons | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
 | Pronunciation check | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
 | No computer needed | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
 | Open source | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> |
 | Your choice of AI model | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> |
 | Languages | 2 | 40+ | several | 1 |
-| **Price per year** | **Free – $2**\* | **$80 – $120** | **$84 – $165** | **$40 – $50** |
+| **Price per year, about** | **Free**\* | **$80 – $120** | **$84 – $165** | **$40 – $50** |
 
-\* Free with a local AI model on your computer. About $1 to $2 with a paid AI model,
-for two short calls a day.
+\* Free with a local AI model or with free models from OpenRouter. With a paid AI
+model it is about $1 to $2 a year, from the measured cost of my own calls.
 
-So it does not replace a full course. It replaces the most expensive part, the
-conversation, for a very small part of the price.
-
-How the numbers were found:
-
-- **Talk and Learn, paid model:** two short calls a day with OpenAI's `gpt-6-luna`, the cheapest
-  model that found all mistakes in my tests. The conversation of a real short call cost $0.0008,
-  and its review costs about $0.0004: about $1 a year, more with longer calls.
-  Speech recognition, Mira's voice and the grammar checker run on your computer and cost
-  nothing. The computer and its electricity are not counted.
-- **Talk and Learn, local model:** with [Ollama](docs/local-models.md) the AI model also
-  runs on your computer, so nothing is paid. It needs a strong computer and answers
-  more slowly.
-- **Other apps:** yearly prices on the US App Store on 21 December 2026; an app can show
-  several prices. Learna shows yearly prices only in other countries' stores. Similar
-  apps: ELSA Speak $75 – $142, Praktika $60 – $140, Talkpal $120.
-  Features are from public descriptions and reviews, and they change; "?" means I
-  could not find out.
+The other apps are full courses. Talk and Learn does one part, speaking practice, and
+does it for free. [How the prices were found](docs/costs.md).
 
 ## Demo
 
@@ -143,6 +116,7 @@ mistakes and lessons.
 
 ## More documentation
 
+- [How the prices were found](docs/costs.md)
 - [Configuration: AI providers, models, spending limit](docs/configuration.md)
 - [Development: services, API documentation, commands, project layout](docs/development.md)
 - [Local models with Ollama](docs/local-models.md)
