@@ -1,5 +1,6 @@
 """Tests for the cost of OpenAI requests: the count, the limit, and the card in Settings."""
 
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Event
 from unittest.mock import MagicMock, patch
@@ -8,10 +9,11 @@ import httpx
 import pytest
 
 from practice.quizzes import make_quiz
+from tutor import openai_costs
 from tutor.llm import base, get_client
 from tutor.models import AiUsage, Conversation, ConversationTurn, ModelRun, PaidRequest
 from tutor.services import Tutor
-from tutor.spending import PaidRequestRefused, request_cost
+from tutor.spending import PaidRequestRefused, request_cost, spending_status
 
 pytestmark = pytest.mark.django_db
 
@@ -28,6 +30,7 @@ def openai_settings(settings):
     settings.OPENAI_MODEL = "chat-model"
     settings.OPENAI_REVIEW_MODEL = "review-model"
     settings.OPENAI_SPEND_LIMIT_USD = Decimal("0.10")
+    settings.OPENAI_KEY_ID = ""
     settings.OPENAI_PRICES = {
         "chat-model": {"input": "1", "cached": "0.1", "cache_write": "2", "output": "5"},
         "review-model": {"input": "10", "cached": "1", "cache_write": "20", "output": "50"},
@@ -164,11 +167,11 @@ def test_the_learner_is_told_why_mira_stopped(post, auth_client, user):
     call = Conversation.objects.get(id=start.data["conversation_id"])
     ConversationTurn.objects.create(conversation=call, role="user", content="I like music.")
 
-    assert "spending limit is reached" in start.data["opening"]
-    assert "spending limit is reached" in Tutor().reply(call).content
+    assert "spending limit for this month is reached" in start.data["opening"]
+    assert "spending limit for this month is reached" in Tutor().reply(call).content
     feedback = Tutor().feedback(call)
     assert not feedback["reviewed"]
-    assert "spending limit is reached" in feedback["summary"]
+    assert "spending limit for this month is reached" in feedback["summary"]
     with pytest.raises(PaidRequestRefused):
         make_quiz(user, "en", "choice")
     post.assert_not_called()
@@ -193,7 +196,7 @@ def test_card_shows_the_amounts(auth_client, user):
     assert (data["chat"], data["review"], data["other"]) == (0.01, 0.02, 0.004)
     assert data["today"] == 0.034
     assert (data["per_call"], data["calls_left"]) == (0.015, 4)
-    assert data["since"]
+    assert (data["elsewhere"], data["origin"]) == (0, "app")
 
 
 @pytest.mark.parametrize(
@@ -214,7 +217,7 @@ def test_card_before_the_first_request(auth_client):
     data = auth_client.get("/api/tutor/ai/").data["spending"]
 
     assert (data["spent"], data["left"], data["state"]) == (0, 0.1, "ok")
-    assert (data["per_call"], data["calls_left"], data["since"]) == (None, None, None)
+    assert (data["per_call"], data["calls_left"]) == (None, None)
 
 
 def test_no_card_with_another_provider(auth_client, settings):
@@ -222,3 +225,95 @@ def test_no_card_with_another_provider(auth_client, settings):
     settings.LLM_PROVIDER = "ollama"
 
     assert auth_client.get("/api/tutor/ai/").data["spending"] is None
+
+
+def openai_costs_answer(*days):
+    """Build OpenAI's cost report from (day, {key id: amount}) pairs."""
+    response = MagicMock(status_code=200)
+    response.json.return_value = {
+        "data": [
+            {
+                "start_time": int(day.timestamp()),
+                "results": [
+                    {"amount": {"currency": "usd", "value": amount}, "api_key_id": key}
+                    for key, amount in amounts.items()
+                ],
+            }
+            for day, amounts in days
+        ]
+    }
+    return response
+
+
+@pytest.fixture
+def admin_key(settings):
+    """Add the admin key that may read costs."""
+    settings.OPENAI_ADMIN_KEY = "test-admin-key"
+
+
+@pytest.mark.usefixtures("admin_key")
+@patch("tutor.openai_costs.httpx.get")
+def test_openai_amounts_and_new_requests_are_not_counted_twice(get):
+    """Verify a day costs OpenAI's amount or the app's own count, whichever is higher."""
+    today = datetime.now(UTC)
+    get.return_value = openai_costs_answer((today, {"key_a": 0.02}))
+    spend("0.005")
+    assert spending_status()["spent"] == Decimal("0.02")
+    assert spending_status()["elsewhere"] == Decimal("0.015")
+
+    spend("0.045", "review")  # new requests, which OpenAI does not report yet
+    data = spending_status()
+
+    assert (data["spent"], data["today"]) == (Decimal("0.05"), Decimal("0.05"))
+    assert (data["elsewhere"], data["origin"]) == (0, "openai")
+    assert get.call_count == 1  # the report is kept for a minute
+    assert get.call_args.kwargs["headers"] == {"Authorization": "Bearer test-admin-key"}
+
+
+@pytest.mark.usefixtures("admin_key")
+@patch("tutor.openai_costs.httpx.get")
+def test_other_keys_can_be_left_out(get, settings):
+    """Verify only the app's own key counts when its ID is set."""
+    get.return_value = openai_costs_answer((datetime.now(UTC), {"key_a": 0.02, "key_b": 0.03}))
+    settings.OPENAI_KEY_ID = "key_a"
+
+    assert spending_status()["spent"] == Decimal("0.02")
+
+
+@pytest.mark.usefixtures("admin_key")
+@patch("tutor.llm.base.httpx.post")
+@patch("tutor.openai_costs.httpx.get")
+def test_the_limit_includes_what_openai_reports(get, post):
+    """Verify spending outside the app also stops requests."""
+    get.return_value = openai_costs_answer((datetime.now(UTC), {"key_a": 0.10}))
+    assert openai_costs.refresh()
+
+    with pytest.raises(PaidRequestRefused):
+        get_client().chat(MESSAGES, timeout=20, model="chat-model")
+
+    post.assert_not_called()
+
+
+@pytest.mark.usefixtures("admin_key")
+@patch("tutor.openai_costs.httpx.get", side_effect=httpx.ConnectError("offline"))
+def test_the_own_count_is_used_when_openai_does_not_answer(get):
+    """Verify a failed read is shown, keeps the own count, and is not repeated at once."""
+    spend("0.01")
+
+    data = spending_status()
+    spending_status()
+
+    assert (data["spent"], data["origin"]) == (Decimal("0.01"), "openai_failed")
+    assert get.call_count == 1
+
+
+def test_a_new_month_starts_at_zero():
+    """Verify last month's requests do not count, like OpenAI's monthly limit."""
+    old = spend("0.09")
+    PaidRequest.objects.filter(id=old.id).update(
+        created_at=openai_costs.month_start() - timedelta(minutes=1)
+    )
+
+    data = spending_status()
+
+    assert (data["spent"], data["chat"], data["state"]) == (0, 0, "ok")

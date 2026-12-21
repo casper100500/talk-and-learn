@@ -187,6 +187,8 @@ export type AiStatus = {
 
 export type Spending = {
   state: 'ok' | 'near' | 'reached' | 'no_price';
+  /** openai: with the amounts OpenAI reports; app: only the app's own count. */
+  origin: 'openai' | 'app' | 'openai_failed';
   /** null: no limit is set on the PC. */
   limit: number | null;
   left: number | null;
@@ -195,9 +197,10 @@ export type Spending = {
   chat: number;
   review: number;
   other: number;
+  /** Reported by OpenAI but not counted by this app: older requests or other uses of the key. */
+  elsewhere: number;
   per_call: number | null;
   calls_left: number | null;
-  since: string | null;
 };
 
 /** Today's online AI requests, shared by every learner of the PC. */

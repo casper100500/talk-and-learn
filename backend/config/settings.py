@@ -158,7 +158,11 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
 OPENAI_REVIEW_MODEL = os.getenv("OPENAI_REVIEW_MODEL") or "gpt-6.1-terra"
 # Optional: how long a thinking model may think (for example "low"); empty = model default.
 OPENAI_REASONING_EFFORT = os.getenv("OPENAI_REASONING_EFFORT", "").strip()
-# US dollars. OpenAI requests stop when the app has counted this much; empty or 0 = no limit.
+# Optional: an admin key with only "Usage API Scope: Read", to show the spending OpenAI reports.
+OPENAI_ADMIN_KEY = os.getenv("OPENAI_ADMIN_KEY", "").strip()
+# Optional: the tracking ID (key_...) of OPENAI_API_KEY, to leave out the account's other keys.
+OPENAI_KEY_ID = os.getenv("OPENAI_KEY_ID", "").strip()
+# US dollars a month (UTC). OpenAI requests stop at this amount; empty or 0 = no limit.
 OPENAI_SPEND_LIMIT_USD = Decimal(
     (os.getenv("OPENAI_SPEND_LIMIT_USD") or "0").strip().replace(",", ".")
 )

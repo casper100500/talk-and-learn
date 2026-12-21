@@ -148,11 +148,15 @@ const en = {
   spendReview: 'Call reviews',
   spendOther: 'Quizzes and checks',
   spendPerCall: 'Average per call',
-  spendSince: (day: string) => `Counted by this app since ${day}. Other uses of the key are not included.`,
-  spendNothing: 'No OpenAI request has been counted yet.',
+  spendElsewhere: 'Earlier or outside the app',
+  spendSources: {
+    openai: 'This month, as reported by OpenAI plus your newest requests.',
+    app: 'This month, counted by this app. Other uses of the key are not included.',
+    openai_failed: 'OpenAI did not report the spending now, so the total may be too low.',
+  },
   spendWarnings: {
     near: 'Almost at your limit. When it is reached, Mira stops using OpenAI.',
-    reached: 'The limit is reached. Mira does not use OpenAI until you raise it on the PC.',
+    reached: 'The limit is reached. Mira does not use OpenAI until next month, or until you raise it on the PC.',
     no_price: 'The price of a model is not known, so the spending cannot be counted correctly. Add it on the PC.',
   },
 };
@@ -310,11 +314,15 @@ const fr: Strings = {
   spendReview: "Bilans d'appel",
   spendOther: 'Quiz et vérifications',
   spendPerCall: 'Moyenne par appel',
-  spendSince: (day) => `Compté par cette application depuis le ${day}. Les autres usages de la clé ne sont pas inclus.`,
-  spendNothing: "Aucune requête OpenAI n'a encore été comptée.",
+  spendElsewhere: "Avant ou hors de l'application",
+  spendSources: {
+    openai: "Ce mois-ci, selon OpenAI, avec vos dernières requêtes.",
+    app: "Ce mois-ci, compté par cette application. Les autres usages de la clé ne sont pas inclus.",
+    openai_failed: "OpenAI n'a pas communiqué les dépenses : le total peut être trop bas.",
+  },
   spendWarnings: {
     near: "Limite presque atteinte. Ensuite, Mira n'utilisera plus OpenAI.",
-    reached: "La limite est atteinte. Mira n'utilise plus OpenAI tant que vous ne l'augmentez pas sur le PC.",
+    reached: "La limite est atteinte. Mira n'utilise plus OpenAI jusqu'au mois prochain, ou jusqu'à ce que vous l'augmentiez sur le PC.",
     no_price: "Le prix d'un modèle est inconnu : les dépenses ne peuvent pas être comptées correctement. Ajoutez-le sur le PC.",
   },
 };

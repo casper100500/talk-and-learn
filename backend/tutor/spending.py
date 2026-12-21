@@ -1,17 +1,20 @@
-"""What the OpenAI requests cost: each one is recorded, and none is sent above the limit.
+"""What the OpenAI requests cost this month, and the limit that stops them.
 
-This is the app's own count, from the tokens OpenAI reports with every answer and the prices
-in settings.OPENAI_PRICES. Other uses of the same key are not included.
+Each answer is recorded with its cost, from the tokens OpenAI reports and the prices in
+settings.OPENAI_PRICES. With an admin key, OpenAI's own amounts are used too: they include
+earlier requests and those made outside this app (see openai_costs.py).
 """
 
 import logging
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from django.conf import settings
 from django.db.models import Count, Min, Q, Sum
-from django.utils import timezone
+from django.db.models.functions import TruncDate
 
 from .models import ModelRun, PaidRequest
+from .openai_costs import known_days, month_start, refresh, refresh_in_background
 
 logger = logging.getLogger(__name__)
 
@@ -57,13 +60,32 @@ def record_request(model: str, purpose: str, data: dict) -> None:
         logger.exception("The cost of an OpenAI request could not be recorded")
 
 
-def total_spent() -> Decimal:
-    return PaidRequest.objects.aggregate(total=Sum("cost"))["total"] or Decimal(0)
+def _counted_days() -> dict[date, Decimal]:
+    """The app's own count for each day (UTC) of this month."""
+    rows = (
+        PaidRequest.objects.filter(created_at__gte=month_start())
+        .annotate(day=TruncDate("created_at", tzinfo=UTC))
+        .values("day")
+        .annotate(total=Sum("cost"))
+        .order_by("day")
+    )
+    return {row["day"]: row["total"] or Decimal(0) for row in rows}
+
+
+def month_days() -> dict[date, Decimal]:
+    """The cost of each day of this month: OpenAI's amount or the app's count, the higher one.
+
+    OpenAI also knows requests made outside this app, but its amounts are some minutes late;
+    the app's count has the newest requests.
+    """
+    counted, reported = _counted_days(), known_days()
+    zero = Decimal(0)
+    return {day: max(counted.get(day, zero), reported.get(day, zero)) for day in counted | reported}
 
 
 def check_allowed(model: str) -> None:
     """Raise PaidRequestRefused when a request to this model must not be sent."""
-    limit = settings.OPENAI_SPEND_LIMIT_USD or None
+    limit = settings.OPENAI_SPEND_LIMIT_USD
     if not limit:
         return
     if model not in settings.OPENAI_PRICES:
@@ -71,9 +93,10 @@ def check_allowed(model: str) -> None:
             f"The price of the model {model} is not known, so the spending limit cannot work. "
             "Add the price to OPENAI_PRICES in the backend settings."
         )
-    if total_spent() >= limit:
+    refresh_in_background()
+    if sum(month_days().values()) >= limit:
         raise PaidRequestRefused(
-            "Your OpenAI spending limit is reached, so I cannot use the AI now. "
+            "Your OpenAI spending limit for this month is reached, so I cannot use the AI now. "
             "You can raise the limit on the computer."
         )
 
@@ -101,33 +124,43 @@ def _state(spent: Decimal, limit: Decimal | None) -> str:
 
 
 def spending_status() -> dict | None:
-    """The spending card in Settings; None when the provider is not OpenAI."""
+    """The spending card in Settings, for this month; None when the provider is not OpenAI."""
     if settings.LLM_PROVIDER != "openai":
         return None
-    sums = PaidRequest.objects.aggregate(
-        spent=Sum("cost"),
-        today=Sum("cost", filter=Q(created_at__date=timezone.localdate())),
+    reported = refresh()
+    days = month_days()
+    spent = sum(days.values(), Decimal(0))
+    month = PaidRequest.objects.filter(created_at__gte=month_start())
+    sums = month.aggregate(
         chat=Sum("cost", filter=Q(purpose=PaidRequest.Purpose.CHAT)),
         review=Sum("cost", filter=Q(purpose=PaidRequest.Purpose.REVIEW)),
         other=Sum("cost", filter=Q(purpose=PaidRequest.Purpose.OTHER)),
         since=Min("created_at"),
     )
     since = sums.pop("since")
-    money = {name: value or Decimal(0) for name, value in sums.items()}
+    parts = {name: value or Decimal(0) for name, value in sums.items()}
     limit = settings.OPENAI_SPEND_LIMIT_USD or None
-    left = max(limit - money["spent"], Decimal(0)) if limit else None
+    left = max(limit - spent, Decimal(0)) if limit else None
     calls = 0
     if since:
         calls = ModelRun.objects.filter(
             provider="openai", success=True, created_at__gte=since
         ).aggregate(calls=Count("conversation", distinct=True))["calls"]
-    per_call = (money["chat"] + money["review"]) / calls if calls else None
+    per_call = (parts["chat"] + parts["review"]) / calls if calls else None
+    if not settings.OPENAI_ADMIN_KEY:
+        origin = "app"
+    else:
+        origin = "openai" if reported else "openai_failed"
     return {
-        "state": _state(money["spent"], limit),
+        "state": _state(spent, limit),
+        "origin": origin,
         "limit": limit,
         "left": left,
-        **money,
+        "spent": spent,
+        "today": days.get(datetime.now(UTC).date(), Decimal(0)),
+        **parts,
+        # Reported by OpenAI, but not sent (or not yet counted) by this app.
+        "elsewhere": max(spent - sum(parts.values()), Decimal(0)),
         "per_call": per_call,
         "calls_left": int(left / per_call) if left is not None and per_call else None,
-        "since": since,
     }

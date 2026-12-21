@@ -162,9 +162,13 @@ class AiCheckSerializer(serializers.Serializer):
 
 
 class SpendingSerializer(serializers.Serializer):
-    """What the OpenAI requests cost so far, in US dollars, counted by this app."""
+    """What the OpenAI requests cost this month, in US dollars."""
 
     state = serializers.ChoiceField(choices=("ok", "near", "reached", "no_price"))
+    origin = serializers.ChoiceField(
+        choices=("openai", "app", "openai_failed"),
+        help_text="openai: includes OpenAI's own amounts. app: only what this app counted.",
+    )
     limit = serializers.FloatField(allow_null=True)
     left = serializers.FloatField(allow_null=True)
     spent = serializers.FloatField()
@@ -172,9 +176,9 @@ class SpendingSerializer(serializers.Serializer):
     chat = serializers.FloatField()
     review = serializers.FloatField()
     other = serializers.FloatField()
+    elsewhere = serializers.FloatField(help_text="Reported by OpenAI, not counted by this app.")
     per_call = serializers.FloatField(allow_null=True)
     calls_left = serializers.IntegerField(allow_null=True)
-    since = serializers.DateTimeField(allow_null=True)
 
 
 class AiStatusSerializer(serializers.Serializer):

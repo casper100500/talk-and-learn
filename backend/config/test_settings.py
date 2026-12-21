@@ -6,3 +6,6 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# Tests never read real costs, also when they run in a container that has the key.
+OPENAI_ADMIN_KEY = ""

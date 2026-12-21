@@ -5,7 +5,7 @@ import type { Strings } from './i18n';
 import { colors } from './theme';
 import type { Spending } from './types';
 
-/** What the paid OpenAI requests cost so far, and how much of the limit is left. */
+/** What the paid OpenAI requests cost this month, and how much of the limit is left. */
 export function SpendingCard({ spending, t }: { spending: Spending; t: Strings }) {
   const { state, limit, left } = spending;
   const alert = state === 'near' || state === 'reached';
@@ -15,6 +15,7 @@ export function SpendingCard({ spending, t }: { spending: Spending; t: Strings }
     [t.spendChat, spending.chat],
     [t.spendReview, spending.review],
     [t.spendOther, spending.other],
+    [t.spendElsewhere, spending.elsewhere >= 0.00005 ? spending.elsewhere : null],
     [t.spendPerCall, spending.per_call],
   ];
   return (
@@ -45,9 +46,7 @@ export function SpendingCard({ spending, t }: { spending: Spending; t: Strings }
           </View>
         ))}
       </View>
-      <Text style={c.note}>
-        {spending.since ? t.spendSince(new Date(spending.since).toLocaleDateString(t.locale, { day: 'numeric', month: 'long' })) : t.spendNothing}
-      </Text>
+      <Text style={c.note}>{t.spendSources[spending.origin]}</Text>
     </View>
   );
 }
