@@ -8,6 +8,37 @@ This is a portfolio project with a backend focus: a Django REST API, PostgreSQL,
 speech service, and LLM features behind one provider interface. The phone app is a
 thin client.
 
+## What it costs
+
+Apps for speaking practice with an AI cost about $60 to $165 a year. This project does the
+same main job, spoken conversation with corrections, and you pay only for the AI model.
+
+| | Price per year |
+| --- | --- |
+| **Talk and Learn, free models (OpenRouter)** | **$0** |
+| **Talk and Learn, paid model (OpenAI)** | **about $1** |
+| Duolingo Super | $79.99 – $119.99 |
+| Speak Premium | $83.99 |
+| Speak Premium Plus | $119.99 – $164.99 |
+| ELSA Speak | $74.99 – $141.99 |
+| Praktika Premium | $59.99 – $139.99 |
+| Talkpal Premium | $119.99 |
+
+How the numbers were found:
+
+- **The other apps:** yearly prices listed on the US App Store on 21 December 2026. One app can
+  have several prices, and other countries have their own: Duolingo Super is $39.99 – $79.99
+  in Ukraine.
+- **OpenAI:** two short calls a day. A short call with its review costs about $0.0012 with
+  `gpt-6-luna`, from the token counts of a real call and of test reviews. Longer calls cost
+  more: with ten times as much practice it is about $9 a year.
+- **OpenRouter:** the free models allow 50 requests a day with a new key, enough for about
+  five short calls. They are sometimes busy.
+- **Not included:** the computer that runs the project, and its electricity.
+
+The other apps also have things this project does not: ready courses, many more languages,
+and no server to run.
+
 ## Demo
 
 A one-minute call with Mira: the greeting, one sentence with mistakes, her correction,
