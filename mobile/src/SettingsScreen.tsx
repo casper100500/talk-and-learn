@@ -2,6 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { setTextSize, Text, TEXT_SIZES, TextInput, useTextSize } from './AppText';
+import { getVoicePause, setVoicePause, VOICE_PAUSES, VoicePause } from './voicePause';
 import { getVoiceSpeed, setVoiceSpeed, VOICE_SPEEDS, VoiceSpeed } from './voiceSpeed';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,6 +32,7 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
   const [details, setDetails] = useState(false);
   const textSize = useTextSize();
   const [speed, setSpeed] = useState<VoiceSpeed>(getVoiceSpeed());
+  const [pause, setPause] = useState<VoicePause>(getVoicePause());
 
   useEffect(() => {
     api<User>('/auth/me/', {}, token).then((me) => { setUser(me); setName(me.needs_name ? '' : me.first_name); }).catch((reason) => setError(String(reason?.message ?? reason)));
@@ -81,6 +83,23 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
             >
               <View style={[s.radio, speed === value && s.radioOn]} />
               <Text style={[s.choiceText, styles.flex, speed === value && s.choiceTextOn]}>{t.voiceSpeeds[value]}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={s.block}>
+          <Text style={s.label}>{t.voicePause}</Text>
+          <Text style={s.hint}>{t.voicePauseHint}</Text>
+          {VOICE_PAUSES.map((value) => (
+            <Pressable
+              key={value}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: pause === value }}
+              onPress={() => { setPause(value); setVoicePause(value); }}
+              style={[s.choice, pause === value && s.choiceOn]}
+            >
+              <View style={[s.radio, pause === value && s.radioOn]} />
+              <Text style={[s.choiceText, styles.flex, pause === value && s.choiceTextOn]}>{t.voicePauses[value]}</Text>
             </Pressable>
           ))}
         </View>

@@ -3,10 +3,12 @@ import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, View } from 'react-native';
 import { loadTextSize, Text } from './src/AppText';
+import { loadVoicePause } from './src/voicePause';
 import { loadVoiceSpeed } from './src/voiceSpeed';
 
 loadTextSize();
 loadVoiceSpeed();
+loadVoicePause();
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { api } from './src/api';
