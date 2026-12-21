@@ -43,9 +43,9 @@ backend: a Django REST API with PostgreSQL.
 
 What the backend takes care of:
 
-- **Corrections you can trust.** A model returns all mistakes as JSON, a second request
-  double-checks each one, and plain code rules drop "corrections" that rewrite the
-  sentence. A failed review is never shown as "no mistakes".
+- **Corrections you can trust.** A model returns all mistakes as JSON, and plain code rules
+  drop "corrections" that change nothing or are not possible. For the free models, which
+  sometimes invent mistakes, a second request checks each one. A failed review is never shown as "no mistakes".
 - **First corrections in a second.** LanguageTool, a local grammar checker, shows its
   findings while the AI writes the full review, and gives them to the AI as hints.
 - **Cost under control.** Every paid request is saved with its tokens and price. The app

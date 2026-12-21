@@ -99,6 +99,7 @@ def forget_busy_models(model: str) -> None:
 class OpenRouterClient:
     provider = "openrouter"
     reviews_whole_call = True
+    double_checks_review = True
 
     def chat(
         self,

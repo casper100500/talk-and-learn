@@ -48,6 +48,9 @@ class LLMClient(Protocol):
     # True: the provider's models are strong enough to review a whole call in one request.
     # False: each learner line is reviewed separately (small local models).
     reviews_whole_call: bool
+    # True: a second request looks for false corrections in the review. It helps with models that
+    # invent mistakes, and does harm with models that do not: it also rejects good corrections.
+    double_checks_review: bool
 
     def chat(
         self,

@@ -541,7 +541,7 @@ class Tutor:
     def _review_call(
         self, language: str, turns: list, hints: dict[int, dict] | None = None
     ) -> list[dict]:
-        """All mistakes of the call in one request, then one request to double-check them.
+        """All mistakes of the call in one request; for some providers a second one checks them.
 
         hints: what the grammar checker found, by learner line (from 0)."""
         lines, numbered, tutor_said = [], [], ""
@@ -582,8 +582,8 @@ class Tutor:
             )
         )
         corrections = call_corrections(lines, data)
-        if not corrections:
-            return []
+        if not corrections or not get_client().double_checks_review:
+            return corrections
         proposed = "\n".join(
             f"{i}. Learner said: {c['original']}\n   Proposed: {c['better']}\n   Why: {c['explanation']}"
             for i, c in enumerate(corrections, start=1)

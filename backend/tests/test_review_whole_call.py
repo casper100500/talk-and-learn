@@ -162,3 +162,13 @@ def test_corrections_must_point_at_a_real_line_and_change_it():
             ],
         }
     ]
+
+
+@pytest.mark.django_db
+def test_openai_corrections_are_not_checked_again(call, settings):
+    """Verify every OpenAI correction is kept: its second check rejected good ones."""
+    settings.LLM_PROVIDER = "openai"
+    with patch.object(Tutor, "_chat", side_effect=answer) as chat:
+        feedback = Tutor().feedback(call)
+    assert len(feedback["corrections"]) == 2
+    assert not any("double-checking" in c.args[0][0]["content"] for c in chat.call_args_list)

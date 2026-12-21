@@ -9,6 +9,7 @@ from .base import ChatResult
 class OllamaClient:
     provider = "ollama"
     reviews_whole_call = False
+    double_checks_review = True
 
     def chat(
         self,

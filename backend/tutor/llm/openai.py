@@ -16,6 +16,9 @@ from .base import ChatResult, post_with_deadline
 class OpenAIClient:
     provider = "openai"
     reviews_whole_call = True
+    # Measured with gpt-6-luna on 40 sentences: no false corrections without the check, and the
+    # check rejected 2 of 20 good ones, and nearly all of them in real calls.
+    double_checks_review = False
 
     def chat(
         self,

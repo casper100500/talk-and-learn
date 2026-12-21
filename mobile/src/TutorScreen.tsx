@@ -36,10 +36,7 @@ const HANDS_FREE_KEY = 'handsFree';
 const HANDS_FREE_GAP_MS = 400; // after Mira stops, before the microphone opens (no echo)
 const SPEECH_ABOVE_FLOOR_DB = 14; // louder than the room's noise by this much = speech
 const SPEECH_MIN_DB = -45;
-const RING_AFTER_MS = 400; // the countdown shows after this much silence, not between two words
-const THINKING_MAX_MS = 30000; // "Still thinking" holds the turn open this long at most
-const TAP_NOISE_MS = 500; // the sound of tapping the button is not speech
-const MAX_TURN_MS = 60000; // without the time spent thinking
+const MAX_TURN_MS = 60000;
 const MAX_WAIT_MS = 25000; // nothing said for this long: listen again from scratch
 // Loudness readings (dB) drive the waves around the microphone while recording.
 const RECORDING = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
@@ -110,11 +107,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   const [showDetails, setShowDetails] = useState(false);
   // Hands-free: the phone listens by itself after Mira speaks and sends when the learner pauses.
   const [handsFree, setHandsFree] = useState(false);
-  // thinkingSince: when the learner tapped "Still thinking", 0 = not thinking; thought: such time in all.
-  const speech = useRef({ started: 0, heard: false, lastLoud: 0, floor: -60, sending: false, thinkingSince: 0, thought: 0 });
-  // What the microphone shows during a pause: the part of it that is left, or that it is on hold.
-  const [timeLeft, setTimeLeft] = useState<number>();
-  const [stillThinking, setStillThinking] = useState(false);
+  const speech = useRef({ started: 0, heard: false, lastLoud: 0, floor: -60, sending: false });
   const handsFreeOn = useRef(false);
   const [models, setModels] = useState<ChatModels>();
   const [chosenModel, setChosenModel] = useState('');
@@ -219,28 +212,20 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
   }, [canListen]);
 
   // Hands-free, step 2: follow the loudness while recording. Speech = clearly above the room's
-  // noise floor; after speech, a pause (chosen in Settings) sends the turn, unless the learner
-  // asked for time to think. Only silence for a long time: drop it and listen again.
+  // noise floor; after speech, a pause (chosen in Settings) sends the turn. Only silence for a
+  // long time: drop it and listen again.
   useEffect(() => {
     const db = recorderState.metering;
     if (!handsFree || !recorderState.isRecording || db === undefined || speech.current.sending) return;
     const now = Date.now();
     const state = speech.current;
-    if (!state.started) Object.assign(state, { started: now, heard: false, lastLoud: now, floor: db, thinkingSince: 0, thought: 0 });
+    if (!state.started) Object.assign(state, { started: now, heard: false, lastLoud: now, floor: db });
     state.floor = db < state.floor ? db : state.floor + 0.02; // the quietest level, slowly rising
     if (db > Math.max(state.floor + SPEECH_ABOVE_FLOOR_DB, SPEECH_MIN_DB)) {
-      if (!state.thinkingSince || now - state.thinkingSince > TAP_NOISE_MS) {
-        state.heard = true;
-        state.lastLoud = now;
-        stopThinking();
-      }
+      state.heard = true;
+      state.lastLoud = now;
     }
-    if (state.thinkingSince && now - state.thinkingSince > THINKING_MAX_MS) stopThinking();
-    const pauseMs = PAUSE_MS[getVoicePause()];
-    const quietMs = now - state.lastLoud;
-    const counting = state.heard && !state.thinkingSince;
-    setTimeLeft(counting && quietMs > RING_AFTER_MS ? Math.max(0, 1 - (quietMs - RING_AFTER_MS) / (pauseMs - RING_AFTER_MS)) : undefined);
-    const send = counting && (quietMs > pauseMs || now - state.started - state.thought > MAX_TURN_MS);
+    const send = state.heard && (now - state.lastLoud > PAUSE_MS[getVoicePause()] || now - state.started > MAX_TURN_MS);
     const restart = !state.heard && now - state.started > MAX_WAIT_MS;
     if (send) {
       state.sending = true;
@@ -251,29 +236,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recorderState.metering, recorderState.durationMillis, recorderState.isRecording, handsFree]);
-
-  /** The learner speaks again, taps again, or the time is up: the pause counts from now. */
-  function stopThinking() {
-    const state = speech.current;
-    if (!state.thinkingSince) return;
-    state.thought += Date.now() - state.thinkingSince;
-    state.thinkingSince = 0;
-    state.lastLoud = Date.now();
-    setStillThinking(false);
-  }
-
-  /** "Still thinking": the answer is not sent until the learner has spoken again. */
-  function toggleThinking() {
-    const state = speech.current;
-    if (state.sending) return;
-    if (state.thinkingSince) {
-      stopThinking();
-      return;
-    }
-    state.thinkingSince = Date.now();
-    setStillThinking(true);
-    setTimeLeft(undefined);
-  }
 
   /** Tap on the microphone: send now, without waiting for the pause. */
   function sendNow() {
@@ -294,9 +256,7 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
       return;
     }
     await voice.stop();
-    speech.current = { started: 0, heard: false, lastLoud: 0, floor: -60, sending: false, thinkingSince: 0, thought: 0 };
-    setTimeLeft(undefined);
-    setStillThinking(false);
+    speech.current = { started: 0, heard: false, lastLoud: 0, floor: -60, sending: false };
     await recorder.prepareToRecordAsync();
     if (auto && !handsFreeOn.current) return;
     recorder.record();
@@ -509,22 +469,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
           <Text style={{ color: '#8E89B3', fontSize: 11, textAlign: 'center' }} numberOfLines={1}>{modelLabel(activeModel)}</Text>
         ) : null}
         {error ? <Text style={[styles.callError, { fontSize: 12, padding: 6 }]} numberOfLines={2}>{error}</Text> : null}
-        {/* Real-time talk: more time before the answer is sent. The row keeps its height, so nothing moves. */}
-        {handsFree ? (
-          <View style={{ height: 40, alignItems: 'center', justifyContent: 'center' }}>
-            {isRecording ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: stillThinking }}
-                onPress={toggleThinking}
-                hitSlop={8}
-                style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20, backgroundColor: stillThinking ? '#58CC02' : pressed ? '#4B4670' : '#3B3858' })}
-              >
-                <Text style={{ color: stillThinking ? '#10240A' : '#FFF', fontSize: 14, fontWeight: '800' }}>{stillThinking ? t.takeYourTime : t.stillThinking}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
         {/* Hang up on the left of the microphone, like a phone call; the mode switch on the right. */}
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1, alignItems: 'center' }}>
@@ -543,8 +487,6 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
             mode={isRecording ? 'recording' : thinking || speaking || wrapping || ringing ? 'waiting' : 'idle'}
             level={micLevel(recorderState.metering)}
             label={isRecording ? (handsFree ? t.listeningHandsFree : t.tapToSend) : handsFree && !thinking && !speaking && !wrapping && !ringing ? t.handsFreeReady : ringing ? t.callingButton : waitingForReview ? t.preparingReviewButton : thinking ? t.miraThinking : speaking ? t.miraSpeaking : t.tapToSpeak}
-            timeLeft={handsFree ? timeLeft : undefined}
-            thinking={handsFree && stillThinking}
             onPress={isRecording ? sendNow : () => { startRecording(); }}
           />
           {/* Real-time talk (hands-free) on or off: a plain switch with a short label. */}
