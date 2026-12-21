@@ -1,16 +1,16 @@
-# Talk and Learn
+# Talk and Learn with Mira
 
 Practise speaking English or French on a voice call with Mira, an AI tutor. She talks
 with you like a friend and corrects you during the call. After the call you get a
 written review of your mistakes, and those mistakes become your quizzes.
 
-**A year of daily speaking practice costs about $1 in AI requests. Apps that offer AI
-conversation cost $80 to $165 a year.**
+**A year of daily speaking practice costs from nothing to about $2. Apps that offer
+AI conversation cost $40 to $165 a year.**
 
 ## Why this project exists
 
 Speaking is the hardest part of a language to practise alone. Apps now offer
-conversation with an AI, but only in paid plans of $80 a year or more.
+conversation with an AI, but mostly in paid plans of $80 a year or more.
 
 I wanted to know what such a conversation really costs. So I built one, recorded the
 price of every AI request, and measured it: a short call with its review costs about
@@ -26,32 +26,40 @@ Talk and Learn does three things, not everything:
 
 ## Compared with paid apps
 
-| | Talk and Learn | Duolingo Super | Speak Premium |
-| --- | --- | --- | --- |
-| Voice conversation with an AI | ✅ | ✅ | ✅ |
-| You choose the topic and the length | ✅ | ❌ the app ends the call | ❌ role-plays with fixed goals |
-| Practice built from your own mistakes | ✅ | ✅ from lessons | Premium Plus only |
-| Ready courses and lessons | ❌ | ✅ | ✅ |
-| Languages | 2 | 40+ | several |
-| Pronunciation check | ❌ | ✅ | ✅ |
-| Works without your own computer | ❌ | ✅ | ✅ |
-| Open source, runs on your computer | ✅ | ❌ | ❌ |
-| You choose the AI model and a spending limit | ✅ | ❌ | ❌ |
-| **Price per year** | **about $1** | **$80 – $120** | **$84** (Plus: $120 – $165) |
+| | Talk and Learn | Duolingo Super | Speak Premium | Learna Pro |
+| --- | :---: | :---: | :---: | :---: |
+| Video call with an AI tutor | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
+| Free topic and length | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> | ? |
+| Quizzes from your mistakes | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | Plus only | ? |
+| Ready lessons | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
+| Pronunciation check | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
+| No computer needed | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
+| Open source | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> |
+| Your choice of AI model | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> |
+| Languages | 2 | 40+ | several | 1 |
+| **Price per year** | **Free – $2**\* | **$80 – $120** | **$84 – $165** | **$40 – $50** |
+
+\* Free with a local AI model on your computer. About $1 to $2 with a paid AI model,
+for two short calls a day.
 
 So it does not replace a full course. It replaces the most expensive part, the
-conversation, for about one hundredth of the price.
+conversation, for a very small part of the price.
 
 How the numbers were found:
 
-- **Talk and Learn:** two short calls a day with OpenAI's `gpt-6-luna`, the cheapest
+- **Talk and Learn, paid model:** two short calls a day with OpenAI's `gpt-6-luna`, the cheapest
   model that found all mistakes in my tests. The conversation of a real short call cost $0.0008,
-  and its review costs about $0.0004. Ten times more practice is about $9 a year.
+  and its review costs about $0.0004: about $1 a year, more with longer calls.
   Speech recognition, Mira's voice and the grammar checker run on your computer and cost
   nothing. The computer and its electricity are not counted.
+- **Talk and Learn, local model:** with [Ollama](docs/local-models.md) the AI model also
+  runs on your computer, so nothing is paid. It needs a strong computer and answers
+  more slowly.
 - **Other apps:** yearly prices on the US App Store on 21 December 2026; an app can show
-  several prices. Similar apps: ELSA Speak $75 – $142, Praktika $60 – $140, Talkpal $120.
-  Features are from public descriptions and reviews, and they change.
+  several prices. Learna shows yearly prices only in other countries' stores. Similar
+  apps: ELSA Speak $75 – $142, Praktika $60 – $140, Talkpal $120.
+  Features are from public descriptions and reviews, and they change; "?" means I
+  could not find out.
 
 ## Demo
 
