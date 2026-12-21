@@ -20,6 +20,14 @@ def user(db):
 
 
 @pytest.fixture
+def openai_user(user):
+    """Allow the learner to use the paid provider."""
+    user.may_use_openai = True
+    user.save()
+    return user
+
+
+@pytest.fixture
 def api_client():
     """Return an API client that is not signed in."""
     return APIClient()

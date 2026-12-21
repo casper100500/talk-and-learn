@@ -8,7 +8,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import LEVELS, NATIVE_LANGUAGES
+from .models import AI_PROVIDERS, LEVELS, NATIVE_LANGUAGES
 from .serializers import (
     AuthResponseSerializer,
     DeviceSessionSerializer,
@@ -74,7 +74,7 @@ class MeView(APIView):
         responses={200: UserSerializer},
     )
     def patch(self, request):
-        """Settings: first name (asked once), level per practice language, quiz native language."""
+        """Settings: name, level per practice language, quiz language, Mira's AI, corrections."""
         user, data, fields = request.user, request.data, []
         if "first_name" in data:
             name = str(data.get("first_name") or "").strip()[:NAME_MAX]
@@ -102,6 +102,23 @@ class MeView(APIView):
                 )
             user.native_language = data["native_language"]
             fields.append("native_language")
+        if "ai_provider" in data:
+            name = data.get("ai_provider")
+            if name not in AI_PROVIDERS or not user.may_use(name):
+                return Response(
+                    {"ai_provider": ["You cannot choose this AI."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user.ai_provider = name
+            fields.append("ai_provider")
+        if "correct_during_call" in data:
+            if not isinstance(data["correct_during_call"], bool):
+                return Response(
+                    {"correct_during_call": ["Use true or false."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user.correct_during_call = data["correct_during_call"]
+            fields.append("correct_during_call")
         if fields:
             user.save(update_fields=fields)
         return Response(UserSerializer(user).data)

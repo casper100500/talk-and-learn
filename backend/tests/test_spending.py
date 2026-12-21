@@ -145,7 +145,7 @@ def test_requests_go_on_without_a_limit(post, settings):
 
 
 @patch("tutor.llm.base.httpx.post")
-def test_a_model_without_a_price_cannot_pass_the_limit(post, auth_client, settings):
+def test_a_model_without_a_price_cannot_pass_the_limit(post, auth_client, openai_user, settings):
     """Verify a request that could not be counted is refused, and Settings says why."""
     settings.OPENAI_MODEL = "new-model"
 
@@ -159,7 +159,7 @@ def test_a_model_without_a_price_cannot_pass_the_limit(post, auth_client, settin
 # The review runs in worker threads, which see only committed rows.
 @pytest.mark.django_db(transaction=True)
 @patch("tutor.llm.base.httpx.post")
-def test_the_learner_is_told_why_mira_stopped(post, auth_client, user):
+def test_the_learner_is_told_why_mira_stopped(post, auth_client, openai_user, user):
     """Verify the call start, a reply, the review and a quiz all name the limit."""
     spend("0.10")
 
@@ -177,7 +177,7 @@ def test_the_learner_is_told_why_mira_stopped(post, auth_client, user):
     post.assert_not_called()
 
 
-def test_card_shows_the_amounts(auth_client, user):
+def test_card_shows_the_amounts(auth_client, openai_user, user):
     """Verify the totals, the average per call and how many more calls fit in the limit."""
     spend("0.010", "chat")
     spend("0.020", "review")
@@ -202,7 +202,7 @@ def test_card_shows_the_amounts(auth_client, user):
 @pytest.mark.parametrize(
     ("spent", "state"), [("0.079", "ok"), ("0.08", "near"), ("0.10", "reached"), ("0.2", "reached")]
 )
-def test_card_warns_before_the_limit(auth_client, spent, state):
+def test_card_warns_before_the_limit(auth_client, openai_user, spent, state):
     """Verify the warning starts at 80 percent and the amount left is never negative."""
     spend(spent)
 
@@ -212,7 +212,7 @@ def test_card_warns_before_the_limit(auth_client, spent, state):
     assert data["left"] >= 0
 
 
-def test_card_before_the_first_request(auth_client):
+def test_card_before_the_first_request(auth_client, openai_user):
     """Verify an empty count gives zeros and no averages."""
     data = auth_client.get("/api/tutor/ai/").data["spending"]
 
@@ -220,7 +220,7 @@ def test_card_before_the_first_request(auth_client):
     assert (data["per_call"], data["practice"]) == (None, None)
 
 
-def test_no_card_with_another_provider(auth_client, settings):
+def test_no_card_with_another_provider(auth_client, openai_user, settings):
     """Verify free and local providers have no spending card."""
     settings.LLM_PROVIDER = "ollama"
 
@@ -350,7 +350,7 @@ def test_forecast_uses_the_average_of_finished_practice_days(user, settings):
     assert 1 <= data["days_to_reset"] <= 31
 
 
-def test_forecast_on_the_first_practice_day(auth_client, user):
+def test_forecast_on_the_first_practice_day(auth_client, openai_user, user):
     """Verify today counts when it is the only practice day."""
     practise(user, 0, "0.04", calls=2)
 

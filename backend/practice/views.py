@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 
 from learning.models import Exercise
 from tutor.languages import LANGUAGES, get_language
+from tutor.llm.choice import LearnersProviderMixin
 
 from .models import Mistake, PracticeAttempt
 from .serializers import (
@@ -90,7 +91,7 @@ class PracticeAttemptView(APIView):
         )
 
 
-class QuizView(APIView):
+class QuizView(LearnersProviderMixin, APIView):
     """POST {language, kind: choice|build} -> an AI-written quiz on the learner's mistakes and level."""
 
     @extend_schema(

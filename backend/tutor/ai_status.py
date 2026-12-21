@@ -7,9 +7,10 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
-from .chat_models import default_chat_model, provider, uses_openrouter
+from .chat_models import default_chat_model, ollama_ready, uses_openrouter
 from .llm import get_client
 from .llm import openrouter as router
+from .llm.choice import provider, providers_for
 from .models import AiUsage, ModelRun
 from .spending import spending_status
 
@@ -50,7 +51,19 @@ def daily_limit() -> int | None:
     return None if free is None else FREE_TIER_DAILY if free else PAID_TIER_DAILY
 
 
-def ai_status() -> dict:
+def provider_options(user) -> list[dict]:
+    """The providers this learner may choose, and whether each can answer now."""
+    return [
+        {"provider": name, "ready": name != "ollama" or ollama_ready()}
+        for name in providers_for(user)
+    ]
+
+
+def check_key() -> str:
+    return f"{CHECK_KEY}:{provider()}"
+
+
+def ai_status(user) -> dict:
     """Provider, the model in use, the last answer, and today's requests."""
     name = provider()
     automatic = uses_openrouter() and router.is_auto(default_chat_model())
@@ -60,7 +73,7 @@ def ai_status() -> dict:
         .order_by("-id")
         .first()
     )
-    check = cache.get(CHECK_KEY)
+    check = cache.get(check_key())
     if automatic:
         model = cache.get(router.CURRENT_KEY) or (last.model if last else "")
     else:
@@ -69,6 +82,7 @@ def ai_status() -> dict:
     free_models = cache.get(router.FREE_MODELS_KEY) if automatic else None
     return {
         "provider": name,
+        "options": provider_options(user),
         "automatic": automatic,
         "model": model,
         "last_answer_ms": last.latency_ms if last else None,
@@ -83,7 +97,7 @@ def ai_status() -> dict:
     }
 
 
-def check_ai() -> dict:
+def check_ai(user) -> dict:
     """Ask the model one short question now and remember how it went.
 
     With OpenRouter this first reads the list of free models again and gives the models
@@ -104,5 +118,5 @@ def check_ai() -> dict:
         check = {"ok": False, "model": "", "error": str(exc)[:200]}
     check["latency_ms"] = int((perf_counter() - started) * 1000)
     check["checked_at"] = timezone.now().isoformat()
-    cache.set(CHECK_KEY, check, None)
-    return ai_status()
+    cache.set(check_key(), check, None)
+    return ai_status(user)

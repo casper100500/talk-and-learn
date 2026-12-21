@@ -9,19 +9,14 @@ from time import monotonic
 import httpx
 from django.conf import settings
 
+from .llm.choice import provider
 from .llm.openrouter import AUTO, AUTO_REVIEW
 
 CACHE_SECONDS = 30
 
 
 def uses_openrouter() -> bool:
-    return settings.LLM_PROVIDER == "openrouter"
-
-
-def provider() -> str:
-    """The provider in use: "openrouter", "openai" or "ollama"."""
-    name = settings.LLM_PROVIDER
-    return name if name in ("openrouter", "openai") else "ollama"
+    return provider() == "openrouter"
 
 
 def default_chat_model() -> str:
@@ -86,6 +81,17 @@ def _capabilities(name: str) -> set[str]:
         return set(response.json().get("capabilities") or [])
     except (httpx.HTTPError, ValueError):
         return set()
+
+
+def ollama_ready() -> bool:
+    """Whether Ollama runs on the server's computer and has the model Mira chats with."""
+    try:
+        response = httpx.get(f"{settings.OLLAMA_URL}/api/tags", timeout=2)
+        response.raise_for_status()
+        names = {item["name"] for item in response.json().get("models", [])}
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        return False
+    return settings.OLLAMA_MODEL in names
 
 
 def suits_live_chat(name: str) -> bool:

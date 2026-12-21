@@ -9,8 +9,9 @@ https://github.com/user-attachments/assets/c9340ba4-7950-4999-b3f0-6c3094d315ef
 
 - **Talk about anything, as long as you want.** No fixed program: you choose the topic,
   and Mira talks with you like a friend.
-- **Every mistake explained.** Mira corrects you during the call, and after it you get
-  a written review with the right sentence and a short rule.
+- **Every mistake explained.** After the call you see the whole conversation, with your
+  mistakes in red. Tap one to see the right sentence and a short rule. Mira can also correct
+  you during the call, or just talk: you choose.
 - **Quizzes from your own mistakes.** Other apps repeat the mistakes of their program.
   Here you practise what you really said wrong.
 - **Free.** You do not pay for a subscription.
@@ -30,8 +31,20 @@ https://github.com/user-attachments/assets/c9340ba4-7950-4999-b3f0-6c3094d315ef
 | Languages | 2 | 40+ | several | 1 |
 | **Price per year, about** | **Free**\* | **$80 – $120** | **$84 – $165** | **$40 – $50** |
 
-\* Free with a local AI model or with free models from OpenRouter. If you want faster
-and better answers, a paid model such as OpenAI's costs about $1 to $2 a year.
+\* Free with two of the three AI choices below.
+
+## Choose your AI
+
+Each person chooses in the app who writes Mira's answers. The owner of the computer decides
+which choices each person has.
+
+| AI | Price | Good to know |
+| --- | --- | --- |
+| **OpenRouter** | Free | Nothing to install. About 3 short calls a day; often busy |
+| **Ollama** | Free | Runs on your own computer, with no daily limit. Slower and simpler answers |
+| **OpenAI** | About $2 a year | The best answers, and fast |
+
+The price is for about four short calls a day: [how it was counted](docs/costs.md).
 
 ## How it works
 
@@ -51,8 +64,8 @@ What the backend takes care of:
 - **Cost under control.** Every paid request is saved with its tokens and price. The app
   shows this month's spending and how many practice days are left, and a monthly limit
   stops the requests.
-- **One interface for AI providers.** OpenAI, OpenRouter or local models with Ollama;
-  one setting switches between them.
+- **One interface for AI providers.** OpenAI, OpenRouter or local models with Ollama,
+  chosen per learner, with permissions in Django Admin.
 - **Memory between calls.** Mira gets short notes about earlier calls and the learner's
   weak points.
 - **Standard engineering.** pytest (about 150 tests), mypy, Black, isort, Flake8, Swagger,
@@ -104,7 +117,7 @@ docker compose exec backend python manage.py createsuperuser
 ```
 
 Django Admin at `http://127.0.0.1:8000/admin/` shows calls, turns, model requests,
-mistakes and lessons.
+mistakes and lessons. Under **Users** you tick which AI each learner may choose.
 
 ## More documentation
 

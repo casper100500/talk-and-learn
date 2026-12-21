@@ -110,7 +110,7 @@ def test_slow_answer_is_given_up_after_the_time_limit(post):
     assert time.monotonic() - started < 2
 
 
-def test_status_card_names_openai(auth_client):
+def test_status_card_names_openai(auth_client, openai_user):
     """Verify Settings shows OpenAI with its model, a request counter and no daily limit."""
     data = auth_client.get("/api/tutor/ai/").data
 

@@ -30,7 +30,7 @@ export const MODEL_KEY = 'chatModel';
 export const DETAILS_KEY = 'callDetails';
 // Longest the call rings while Mira's greeting is written; then she uses the fixed one.
 const OPENING_TIMEOUT_MS = 10000;
-const CALL_GOAL = 6;
+const CALL_GOAL = 3;
 const CALL_GOAL_STEP = 3;
 const HANDS_FREE_KEY = 'handsFree';
 // Hands-free voice detection (loudness in dB from the recorder's metering).
@@ -548,7 +548,7 @@ function StepLights({ labels, step, timing, voicePreparing, voiceMs }: {
   );
 }
 
-/** Duolingo-style call progress: 6 replies to start with, 3 more each time the call goes on. */
+/** Duolingo-style call progress: 3 replies to start with, 3 more each time the call goes on. */
 function CallProgress({ done }: { done: number }) {
   const goal = done <= CALL_GOAL ? CALL_GOAL : CALL_GOAL + Math.ceil((done - CALL_GOAL) / CALL_GOAL_STEP) * CALL_GOAL_STEP;
   return (

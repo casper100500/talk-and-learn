@@ -1,7 +1,7 @@
 from django.contrib.auth import authenticate, password_validation
 from rest_framework import serializers
 
-from .models import LEVELS, NATIVE_LANGUAGES, User
+from .models import AI_PROVIDERS, LEVELS, NATIVE_LANGUAGES, User
 
 # First names that mean "not asked yet" (the development session's placeholder).
 UNNAMED = ("", "Learner")
@@ -13,7 +13,17 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "email", "first_name", "name", "needs_name", "levels", "native_language")
+        fields = (
+            "id",
+            "email",
+            "first_name",
+            "name",
+            "needs_name",
+            "levels",
+            "native_language",
+            "ai_provider",
+            "correct_during_call",
+        )
 
     def get_needs_name(self, obj) -> bool:
         return obj.first_name.strip() in UNNAMED
@@ -84,3 +94,9 @@ class MeUpdateSerializer(serializers.Serializer):
         help_text='Level per practice language, for example {"fr": "beginner"}.',
     )
     native_language = serializers.ChoiceField(choices=list(NATIVE_LANGUAGES), required=False)
+    ai_provider = serializers.ChoiceField(
+        choices=AI_PROVIDERS, required=False, help_text="Who writes Mira's answers."
+    )
+    correct_during_call = serializers.BooleanField(
+        required=False, help_text="False: Mira only talks; mistakes appear in the review."
+    )

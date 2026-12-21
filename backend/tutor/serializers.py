@@ -216,8 +216,16 @@ class SpendingSerializer(serializers.Serializer):
     practice = PracticeForecastSerializer(allow_null=True)
 
 
+class AiOptionSerializer(serializers.Serializer):
+    """A provider the learner may choose in the settings."""
+
+    provider = serializers.ChoiceField(choices=("openrouter", "openai", "ollama"))
+    ready = serializers.BooleanField(help_text="False: Ollama is not running now.")
+
+
 class AiStatusSerializer(serializers.Serializer):
     provider = serializers.ChoiceField(choices=("openrouter", "openai", "ollama"))
+    options = AiOptionSerializer(many=True)
     automatic = serializers.BooleanField(
         help_text="True when the backend picks a free model by itself (OPENROUTER_MODEL=auto)."
     )

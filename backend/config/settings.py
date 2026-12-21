@@ -116,6 +116,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "PracticeKindEnum": "practice.models.PracticeAttempt.Kind",
         "QuizKindEnum": ["choice", "build"],
+        "ProviderEnum": ["openrouter", "openai", "ollama"],
     },
 }
 

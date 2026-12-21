@@ -14,6 +14,7 @@ from django.db.models import Count, Min, Q, Sum
 from django.db.models.functions import TruncDate
 
 from . import openai_costs
+from .llm.choice import provider
 from .models import ModelRun, PaidRequest
 from .openai_costs import known_days, month_start, refresh, refresh_in_background
 
@@ -106,13 +107,13 @@ def check_allowed(model: str) -> None:
     if sum(month_days().values()) >= limit:
         raise PaidRequestRefused(
             "Your OpenAI spending limit for this month is reached, so I cannot use the AI now. "
-            "You can raise the limit on the computer."
+            "You can choose a free AI in the settings, or raise the limit on the computer."
         )
 
 
 def refusal(model: str) -> str | None:
     """Why requests to this model are not sent now; None when they are."""
-    if settings.LLM_PROVIDER != "openai":
+    if provider() != "openai":
         return None
     try:
         check_allowed(model)
@@ -168,7 +169,7 @@ def practice_forecast(days: dict[date, Decimal], left: Decimal | None) -> dict |
 
 def spending_status() -> dict | None:
     """The spending card in Settings, for this month; None when the provider is not OpenAI."""
-    if settings.LLM_PROVIDER != "openai":
+    if provider() != "openai":
         return None
     reported = refresh()
     recent = cost_days()

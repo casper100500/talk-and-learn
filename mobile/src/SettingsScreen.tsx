@@ -12,7 +12,7 @@ import { strings } from './i18n';
 import { LANGUAGES, PracticeLanguage } from './languages';
 import { SpendingCard } from './SpendingCard';
 import { colors, styles } from './theme';
-import { AiStatus, Level, User } from './types';
+import { AiProvider, AiStatus, Level, User } from './types';
 import * as SecureStore from 'expo-secure-store';
 import { modelLabel } from './ModelPicker';
 import { DETAILS_KEY } from './TutorScreen';
@@ -40,12 +40,24 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
     SecureStore.getItemAsync(DETAILS_KEY).then((value) => setDetails(value === 'on')).catch(() => undefined);
   }, [token]);
 
-  function save(change: Partial<Pick<User, 'levels' | 'native_language' | 'first_name'>>) {
+  function save(change: Partial<Pick<User, 'levels' | 'native_language' | 'first_name' | 'correct_during_call'>>) {
     if (!user) return;
     setUser({ ...user, ...change, levels: { ...user.levels, ...(change.levels ?? {}) } });
     api<User>('/auth/me/', { method: 'PATCH', body: JSON.stringify(change) }, token)
       .then(setUser)
       .catch((reason) => setError(String(reason?.message ?? reason)));
+  }
+
+  /** Choose who writes Mira's answers, then show that provider's model and numbers. */
+  function chooseAi(provider: AiProvider) {
+    if (!ai || provider === ai.provider) return;
+    setAi({ ...ai, provider });
+    setError('');
+    api('/auth/me/', { method: 'PATCH', body: JSON.stringify({ ai_provider: provider }) }, token)
+      .catch((reason) => setError(String(reason?.message ?? reason)))
+      .then(() => api<AiStatus>('/tutor/ai/', {}, token))
+      .then(setAi)
+      .catch(() => undefined);
   }
 
   /** Ask the backend to test the AI now; with free models it also looks for one that answers. */
@@ -180,6 +192,23 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
           </View>
         )}
 
+        {user && (
+          <View style={s.block}>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: user.correct_during_call }}
+              onPress={() => save({ correct_during_call: !user.correct_during_call })}
+              style={[s.choice, user.correct_during_call && s.choiceOn]}
+            >
+              <View style={[s.radio, { borderRadius: 4 }, user.correct_during_call && s.radioOn]} />
+              <View style={styles.flex}>
+                <Text style={[s.choiceText, user.correct_during_call && s.choiceTextOn]}>{t.corrections}</Text>
+                <Text style={s.hint}>{t.correctionsHint}</Text>
+              </View>
+            </Pressable>
+          </View>
+        )}
+
         <View style={s.block}>
           <Pressable
             accessibilityRole="switch"
@@ -198,6 +227,25 @@ export function SettingsScreen({ token, language, onExit }: { token: string; lan
         {ai && (
           <View style={s.block}>
             <Text style={s.label}>{t.aiTitle}</Text>
+            {ai.options.map(({ provider, ready }) => {
+              const selected = provider === ai.provider;
+              return (
+                <Pressable
+                  key={provider}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, disabled: !ready }}
+                  disabled={!ready || selected}
+                  onPress={() => chooseAi(provider)}
+                  style={[s.choice, selected && s.choiceOn, !ready && !selected && s.checkMuted]}
+                >
+                  <View style={[s.radio, selected && s.radioOn]} />
+                  <View style={styles.flex}>
+                    <Text style={[s.choiceText, selected && s.choiceTextOn]}>{t.aiChoices[provider]}</Text>
+                    <Text style={s.hint}>{ready ? t.aiChoiceHints[provider] : t.aiOffline}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
             <View style={s.card}>
               <View style={s.row}>
                 <Text style={s.rowName}>{t.aiProvider}</Text>

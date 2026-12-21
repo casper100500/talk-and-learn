@@ -15,13 +15,9 @@ Apple Silicon Mac.
    ollama pull qwen2.5:7b                    # end-of-call review
    ```
 
-2. In `.env`, switch the provider:
-
-   ```dotenv
-   LLM_PROVIDER=ollama
-   ```
-
-3. Restart the backend: `docker compose up -d backend`.
+2. In the app, open **Settings → Mira's AI** and choose **Free, on this PC**. To make it the
+   default for everyone, set `LLM_PROVIDER=ollama` in `.env` and run
+   `docker compose up -d backend`.
 
 The backend reaches Ollama on the host through `host.docker.internal:11434`. Set
 `OLLAMA_MODEL` or `OLLAMA_REVIEW_MODEL` in `.env` to use other installed models.

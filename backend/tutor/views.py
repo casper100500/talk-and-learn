@@ -2,6 +2,7 @@ import asyncio
 import json
 import queue
 import threading
+from contextvars import copy_context
 from time import perf_counter
 
 import httpx
@@ -28,6 +29,7 @@ from .ai_status import (
 from .chat_models import chat_models, default_chat_model, provider, review_model
 from .grammar import quick_corrections, warm_up
 from .languages import get_language
+from .llm.choice import LearnersProviderMixin
 from .memory import recent_notes, weak_points
 from .models import Conversation, ConversationTurn, ModelRun
 from .scoring import score_conversation
@@ -86,7 +88,7 @@ def get_or_create_conversation(user, data, opening=None):
     return conversation
 
 
-class TutorCallStartView(APIView):
+class TutorCallStartView(LearnersProviderMixin, APIView):
     """Start a call while the phone shows it ringing: Mira greets the learner and suggests
     topics, written for them (memory of earlier calls, mistakes they still make)."""
 
@@ -285,7 +287,9 @@ def json_lines(request, events):
         finally:
             lines.put(None)
 
-    threading.Thread(target=in_worker_thread, args=(produce,), daemon=True).start()
+    threading.Thread(
+        target=copy_context().run, args=(in_worker_thread, produce), daemon=True
+    ).start()
 
     async def from_server_loop():
         while (line := await asyncio.to_thread(lines.get)) is not None:
@@ -301,7 +305,7 @@ def json_lines(request, events):
     return response
 
 
-class TutorMessageView(APIView):
+class TutorMessageView(LearnersProviderMixin, APIView):
     tutor = Tutor()
 
     @extend_schema(
@@ -374,7 +378,7 @@ class TutorTranscribeView(APIView):
         )
 
 
-class TutorVoiceView(APIView):
+class TutorVoiceView(LearnersProviderMixin, APIView):
     tutor = Tutor()
     transcriber = WhisperTranscriber()
 
@@ -423,7 +427,7 @@ def review_payload(conversation):
     }
 
 
-class TutorFinishView(APIView):
+class TutorFinishView(LearnersProviderMixin, APIView):
     """End a call early and return the review the learner sees after hanging up."""
 
     tutor = Tutor()
@@ -471,7 +475,7 @@ class QuickCorrectionsView(APIView):
         return Response({"corrections": list(found.values())})
 
 
-class AiUsageView(APIView):
+class AiUsageView(LearnersProviderMixin, APIView):
     """Today's online AI requests (all learners of this PC share the key) and the daily limit."""
 
     @extend_schema(
@@ -499,15 +503,15 @@ class AiUsageView(APIView):
         )
 
 
-class AiStatusView(APIView):
+class AiStatusView(LearnersProviderMixin, APIView):
     """What Settings shows about Mira's AI: provider, model in use, last answer, requests."""
 
     @extend_schema(summary="Mira's AI: provider, model and usage", responses=AiStatusSerializer)
     def get(self, request):
-        return Response(AiStatusSerializer(ai_status()).data)
+        return Response(AiStatusSerializer(ai_status(request.user)).data)
 
 
-class AiCheckView(APIView):
+class AiCheckView(LearnersProviderMixin, APIView):
     """Ask the AI one short question now; with OpenRouter, find a free model that answers."""
 
     @extend_schema(
@@ -516,7 +520,7 @@ class AiCheckView(APIView):
         responses={200: AiStatusSerializer},
     )
     def post(self, request):
-        return Response(AiStatusSerializer(check_ai()).data)
+        return Response(AiStatusSerializer(check_ai(request.user)).data)
 
 
 RECENT_CALLS = 30
@@ -574,7 +578,7 @@ class TutorConversationView(APIView):
         return Response(review_payload(conversation))
 
 
-class TutorModelsView(APIView):
+class TutorModelsView(LearnersProviderMixin, APIView):
     """Models Mira may chat with (local Ollama ones that fit, or configured OpenRouter ids)."""
 
     @extend_schema(summary="Models Mira can chat with", responses={200: ChatModelsSerializer})

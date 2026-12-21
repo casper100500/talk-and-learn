@@ -7,7 +7,10 @@ export type User = {
   needs_name: boolean;
   levels: Record<string, Level>;
   native_language: string;
+  /** Mira corrects important mistakes during the call; otherwise only the review shows them. */
+  correct_during_call: boolean;
 };
+export type AiProvider = 'openrouter' | 'openai' | 'ollama';
 export type Exercise = { id: number; prompt: string; order: number };
 export type Lesson = {
   id: number;
@@ -165,7 +168,9 @@ export type Quiz =
 
 /** What Settings shows about Mira's AI; the backend picks the model, the learner does not. */
 export type AiStatus = {
-  provider: 'openrouter' | 'openai' | 'ollama';
+  provider: AiProvider;
+  /** The ones the owner allowed for this learner. */
+  options: { provider: AiProvider; ready: boolean }[];
   /** True when the backend finds a free model by itself. */
   automatic: boolean;
   model: string;

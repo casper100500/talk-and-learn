@@ -42,7 +42,7 @@ services:
       POSTGRES_PASSWORD: talk_and_learn
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
-      # Ollama is optional (docs/local-models.md); these are used only with LLM_PROVIDER=ollama.
+      # Ollama is optional (docs/local-models.md); used when a learner chooses it.
       OLLAMA_URL: http://host.docker.internal:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:4b-instruct-q4_K_M}
       OLLAMA_REVIEW_MODEL: ${OLLAMA_REVIEW_MODEL:-qwen2.5:7b}

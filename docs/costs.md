@@ -2,7 +2,7 @@
 
 - **Talk and Learn, paid model:** two short calls a day with OpenAI's `gpt-6-luna`, the cheapest
   model that found all mistakes in my tests. The conversation of a real short call cost $0.0008,
-  and its review costs about $0.0004: about $1 a year, more with longer calls.
+  and its review costs about $0.0004: about $1 a year, or $2 with four calls a day.
   Speech recognition, Mira's voice and the grammar checker run on your computer and cost
   nothing. The computer and its electricity are not counted.
 - **Talk and Learn, local model:** with [Ollama](local-models.md) the AI model also

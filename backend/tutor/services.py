@@ -5,7 +5,8 @@ import queue
 import re
 import threading
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -112,6 +113,11 @@ def split_sentences(text: str, last: bool = False) -> tuple[list[str], str]:
     return sentences, rest
 
 
+def submit(pool: ThreadPoolExecutor, function: Callable, *args) -> Future:
+    """Start a function in the pool, with the learner's provider and a clean database end."""
+    return pool.submit(copy_context().run, in_worker_thread, function, *args)
+
+
 def in_worker_thread(function, *args):
     """Run a function in a worker thread, then close the database connection it opened.
 
@@ -195,8 +201,8 @@ class Tutor:
         end_request = self._end_request(conversation, message)
         reply_request = self._reply_request(conversation, "chat")
         with ThreadPoolExecutor(max_workers=2) as pool:
-            decision_future = pool.submit(in_worker_thread, self._decide, end_request)
-            reply_future = pool.submit(in_worker_thread, self._reply_from, reply_request)
+            decision_future = submit(pool, self._decide, end_request)
+            reply_future = submit(pool, self._reply_from, reply_request)
             decision, reply = decision_future.result(), reply_future.result()
         return decision, None if decision.end else reply
 
@@ -209,6 +215,7 @@ class Tutor:
         if mode not in ("chat", "closing"):
             raise ValueError(f"Unknown reply mode: {mode}")
         language = get_language(conversation.language)
+        correct = conversation.user.correct_during_call
         # The goodbye reviews the whole call; a normal reply needs only the recent turns.
         turns = list(
             conversation.turns.order_by("-created_at", "-id")[: 60 if mode == "closing" else 12]
@@ -220,13 +227,17 @@ class Tutor:
         messages = [
             {
                 "role": "system",
-                "content": system_prompt(language.name, briefing, seed=conversation.id),
+                "content": system_prompt(
+                    language.name, briefing, seed=conversation.id, correct=correct
+                ),
             }
         ]
         messages.extend({"role": turn.role, "content": turn.content} for turn in turns)
         if mode == "closing":
-            messages.append({"role": "system", "content": closing_instruction(language.name)})
-        else:
+            messages.append(
+                {"role": "system", "content": closing_instruction(language.name, correct)}
+            )
+        elif correct:
             # Like a teacher: after a few exchanges, offer a short spoken review; give it on yes.
             said = conversation.turns.filter(role=ConversationTurn.Role.USER).count()
             since = said - REVIEW_OFFER_AFTER
@@ -332,10 +343,8 @@ class Tutor:
         sentences: queue.Queue[str] = queue.Queue()
         pool = ThreadPoolExecutor(max_workers=2)
         try:
-            decision_future = pool.submit(in_worker_thread, self._decide, end_request)
-            reply_future = pool.submit(
-                in_worker_thread, self._reply_from, reply_request, sentences.put
-            )
+            decision_future = submit(pool, self._decide, end_request)
+            reply_future = submit(pool, self._reply_from, reply_request, sentences.put)
             decision = decision_future.result()
             if decision.end:
                 yield decision, None
@@ -652,8 +661,8 @@ class Tutor:
                 return {"summary": "", "title": ""}
 
         with ThreadPoolExecutor(max_workers=2) as pool:  # the summary does not wait for the review
-            review_future = pool.submit(in_worker_thread, review)
-            overview_future = pool.submit(in_worker_thread, summarise)
+            review_future = submit(pool, review)
+            overview_future = submit(pool, summarise)
             corrections, overview = review_future.result(), overview_future.result()
         if corrections is None:
             # Never present a failed review as "no mistakes".
