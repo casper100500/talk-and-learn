@@ -3,7 +3,7 @@
 Practise speaking English or French on a video call with Mira, your AI tutor.
 **Free and open source.**
 
-https://github.com/user-attachments/assets/c9340ba4-7950-4999-b3f0-6c3094d315ef
+https://github.com/user-attachments/assets/3d89de44-5e5d-47b2-b7f6-8dfc57ddb128
 
 ## How it looks
 
