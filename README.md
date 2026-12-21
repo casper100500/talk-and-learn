@@ -3,6 +3,8 @@
 Practise speaking English or French on a video call with Mira, your AI tutor.
 **Free and open source.**
 
+https://github.com/user-attachments/assets/c9340ba4-7950-4999-b3f0-6c3094d315ef
+
 ## What makes it different
 
 - **Talk about anything, as long as you want.** No fixed program: you choose the topic,
@@ -15,7 +17,7 @@ Practise speaking English or French on a video call with Mira, your AI tutor.
 
 ## Compared with other apps
 
-| | Talk and Learn | Duolingo | Speak | Learna |
+| | <img src="docs/images/apps/mira.jpg" width="44" alt=""><br>Talk and Learn | <img src="docs/images/apps/duolingo.jpg" width="44" alt=""><br>Duolingo | <img src="docs/images/apps/speak.jpg" width="44" alt=""><br>Speak | <img src="docs/images/apps/learna.jpg" width="44" alt=""><br>Learna AI |
 | --- | :---: | :---: | :---: | :---: |
 | Video call with an AI tutor | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/yes.svg" width="20" alt="yes"> |
 | Free topic and length | <img src="docs/images/yes.svg" width="20" alt="yes"> | <img src="docs/images/no.svg" width="16" alt="no"> | <img src="docs/images/no.svg" width="16" alt="no"> | ? |
@@ -28,18 +30,8 @@ Practise speaking English or French on a video call with Mira, your AI tutor.
 | Languages | 2 | 40+ | several | 1 |
 | **Price per year, about** | **Free**\* | **$80 – $120** | **$84 – $165** | **$40 – $50** |
 
-\* Free with a local AI model or with free models from OpenRouter. With a paid AI
-model it is about $1 to $2 a year, from the measured cost of my own calls.
-
-The other apps are full courses. Talk and Learn does one part, speaking practice, and
-does it for free. [How the prices were found](docs/costs.md).
-
-## Demo
-
-A one-minute call with Mira: the greeting, one sentence with mistakes, her correction,
-and the review at the end.
-
-https://github.com/user-attachments/assets/c9340ba4-7950-4999-b3f0-6c3094d315ef
+\* Free with a local AI model or with free models from OpenRouter. If you want faster
+and better answers, a paid model such as OpenAI's costs about $1 to $2 a year.
 
 ## How it works
 
