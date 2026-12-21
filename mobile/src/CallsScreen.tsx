@@ -78,7 +78,7 @@ export function CallsScreen({ token, language, onCall, onExit }: {
                 {formatDate(call.completed_at, t)} · {t.callMeta(call.replies, call.mistakes, call.reviewed)}
               </Text>
             </View>
-            {opening === call.id ? <ActivityIndicator /> : <Text style={s.score}>{call.score ?? '–'}</Text>}
+            {opening === call.id ? <ActivityIndicator /> : <Text style={s.score}>{t.results[call.result] ?? '–'}</Text>}
           </Pressable>
         ))}
       </ScrollView>

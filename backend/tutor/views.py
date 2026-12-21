@@ -557,7 +557,7 @@ class TutorCallListView(APIView):
                         len(c.get("mistakes") or [c]) for c in feedback.get("corrections") or []
                     ),
                     "reviewed": bool(feedback.get("reviewed")),
-                    "score": (call.score or {}).get("overall"),
+                    "result": (call.score or {}).get("label", ""),
                 }
             )
         return Response({"calls": items})

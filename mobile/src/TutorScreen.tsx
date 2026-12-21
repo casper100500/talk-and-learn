@@ -12,7 +12,7 @@ import { CloseIcon, HangUpIcon } from './Icons';
 import { MiraAvatar, MiraState } from './MiraAvatar';
 import { useMiraVoice } from './miraVoice';
 import { getVoicePause, PAUSE_MS } from './voicePause';
-import { CallReview } from './CallReview';
+import { CallResult, CallReview } from './CallReview';
 import { MicButton } from './MicButton';
 import { Strings, strings } from './i18n';
 import { colors, styles } from './theme';
@@ -20,6 +20,7 @@ import { Flag } from './Flag';
 import { PracticeLanguage } from './languages';
 import { modelLabel } from './ModelPicker';
 import { QuickCorrections } from './QuickCorrections';
+import { colorQuotes } from './quoteColors';
 import { ChatMessage, ChatModels, ConversationFeedback, ConversationScore, CallStart, FinishedConversation, Transcript, VoiceReply, Correction } from './types';
 
 export type Review = { feedback: ConversationFeedback; score: ConversationScore | null; messages: ChatMessage[] };
@@ -458,7 +459,11 @@ export function TutorScreen({ token, language, onExit }: { token: string; langua
             {youLine ? <Text style={[styles.captionYou, { fontSize: 12 }]} numberOfLines={1}>{t.you}: {youLine}</Text> : null}
             {/* A long reply scrolls inside the box instead of growing over the cue and Mira. */}
             <ScrollView style={styles.captionScroll} showsVerticalScrollIndicator>
-              <Text style={[styles.captionMira, { fontSize: 15, lineHeight: 20, fontWeight: '600' }]}>{miraLine}</Text>
+              <Text style={[styles.captionMira, { fontSize: 15, lineHeight: 20, fontWeight: '600' }]}>
+                {colorQuotes(miraLine).map((part, index) => (
+                  <Text key={index} style={part.kind === 'wrong' ? styles.captionWrong : part.kind === 'right' ? styles.captionRight : undefined}>{part.text}</Text>
+                ))}
+              </Text>
             </ScrollView>
           </View>
         ) : null}
@@ -610,7 +615,6 @@ function spokenReview(feedback: ConversationFeedback, t: Strings): string {
   const lines = feedback.corrections.flatMap((c) => (c.mistakes?.length
     ? c.mistakes.map((m) => t.spokenMistake(m.wrong, m.right, m.why))
     : [t.spokenMistake(c.original, c.better, c.explanation)]));
-  if (!lines.length) return t.spokenNone;
   let text = t.spokenIntro(lines.length);
   for (const line of lines) {
     if ((text + line).length > 2800) break; // the voice service reads at most 3000 characters
@@ -645,31 +649,17 @@ export function ReviewScreen({ review, onExit, language, token, backLabel, eyebr
       <ScrollView contentContainerStyle={[styles.voiceReportPage, { paddingBottom: insets.bottom + 28 }]}>
         <Text style={styles.eyebrow}>{eyebrow ?? t.callComplete}</Text>
         <Text style={styles.title}>{t.reviewTitle}</Text>
-        {score ? <CompactScore score={score} t={t} /> : null}
-        <Pressable
+        {score?.label ? <CallResult score={score} t={t} /> : null}
+        {feedback.corrections.length ? <Pressable
           onPress={() => (listening ? voice.stop() : voice.say(spokenReview(feedback, t)))}
           style={({ pressed }) => [styles.button, { backgroundColor: listening ? '#3B3858' : colors.purple }, pressed && styles.buttonMuted]}
         >
           {voice.preparing ? <ActivityIndicator color="#FFF" /> : <Text style={styles.buttonText}>{listening ? t.stopListening : t.listen}</Text>}
-        </Pressable>
+        </Pressable> : null}
+        {/* Without a result the summary says why there is no review. */}
+        {!score?.label && feedback.summary ? <Text style={styles.cardText}>{feedback.summary}</Text> : null}
         <CallReview feedback={feedback} messages={messages} t={t} />
       </ScrollView>
-    </View>
-  );
-}
-
-/** The call's score in two lines: the total with its label, then the three parts. */
-function CompactScore({ score, t }: { score: ConversationScore; t: Strings }) {
-  const parts: [string, number | null][] = [[t.accuracy, score.accuracy], [t.fluency, score.fluency], [t.vocabulary, score.vocabulary]];
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 }}>
-      <Text style={{ color: colors.purple, fontSize: 34, fontWeight: '900' }}>{score.overall}</Text>
-      <View style={styles.flex}>
-        <Text style={{ color: colors.ink, fontSize: 15, fontWeight: '800' }}>{t.scoreLabels[score.label] ?? score.label}</Text>
-        <Text style={{ color: colors.muted, fontSize: 13 }}>
-          {parts.map(([label, value]) => `${label} ${value ?? '–'}`).join(' · ')}
-        </Text>
-      </View>
     </View>
   );
 }

@@ -156,11 +156,11 @@ export function ProgressScreen({ token, language, onExit }: { token: string; lan
 
           <Text style={styles.sectionTitle}>Video calls</Text>
           <Meter
-            label="Average score"
+            label="Answers without mistakes"
             value={progress.calls.average_score}
             detail={progress.calls.completed
-              ? `Across ${progress.calls.completed} finished call${progress.calls.completed === 1 ? '' : 's'} · best ${progress.calls.best_score ?? '–'}`
-              : 'Finish a call to get your first score.'}
+              ? `Across ${progress.calls.completed} finished call${progress.calls.completed === 1 ? '' : 's'}`
+              : 'Finish a call to get your first result.'}
           />
           {progress.calls.recent.map((call) => (
             <Pressable
@@ -172,10 +172,10 @@ export function ProgressScreen({ token, language, onExit }: { token: string; lan
             >
               <View style={styles.flagFrame}><Flag code={flagCode(call.language)} width={30} /></View>
               <View style={styles.flex}>
-                <Text style={styles.cardTitle}>{call.score?.label ?? 'Reviewed'}</Text>
-                <Text style={styles.cardText}>{formatDate(call.completed_at)}{call.score ? ` · ${call.score.replies} replies · ${call.score.corrections} mistakes` : ''}</Text>
+                <Text style={styles.cardTitle}>{formatDate(call.completed_at)}</Text>
+                <Text style={styles.cardText}>{call.score?.label ? `Mistakes in ${call.score.wrong_replies} of ${call.score.replies} answers` : 'Not reviewed'}</Text>
               </View>
-              {opening === call.id ? <ActivityIndicator /> : <Text style={styles.scoreBadge}>{call.score?.overall ?? '–'}</Text>}
+              {opening === call.id ? <ActivityIndicator /> : <Text style={styles.scoreBadge}>{call.score?.label || '–'}</Text>}
             </Pressable>
           ))}
 

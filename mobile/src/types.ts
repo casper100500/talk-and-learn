@@ -24,12 +24,10 @@ export type Mistake = { wrong: string; right: string; why: string; category: str
 export type Correction = { original: string; better: string; explanation: string; mistakes?: Mistake[] };
 export type ConversationFeedback = { summary: string; corrections: Correction[]; strengths?: string[] };
 export type ConversationScore = {
-  overall: number;
+  overall: number | null;
   label: string;
-  accuracy: number | null;
-  fluency: number;
-  vocabulary: number;
   replies: number;
+  wrong_replies: number;
   words: number;
   unique_words: number;
   corrections: number;
@@ -78,7 +76,7 @@ export type RecentCall = {
   replies: number;
   mistakes: number;
   reviewed: boolean;
-  score: number | null;
+  result: string;
 };
 
 export type FinishedConversation = {

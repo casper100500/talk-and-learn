@@ -1,63 +1,44 @@
-"""Transparent conversation score computed from what the learner actually said."""
+"""The result of a call: one word, and how many of the learner's answers had a mistake."""
 
 import re
 
 WORD = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*", re.UNICODE)
-TARGET_WORDS_PER_REPLY = 12
-TARGET_UNIQUE_WORDS = 40
+
+EXCELLENT, GOOD, POOR = "Excellent", "Good", "Poor"
+# The largest share of answers with a mistake that still earns the word.
+MAX_WRONG_EXCELLENT = 0.1
+MAX_WRONG_GOOD = 0.5
 
 
-def _label(score: int) -> str:
-    if score >= 90:
-        return "Excellent"
-    if score >= 75:
-        return "Great job"
-    if score >= 60:
-        return "Good"
-    if score >= 40:
-        return "Keep practising"
-    return "Getting started"
+def result_label(replies: int, wrong_replies: int) -> str:
+    """The word for a call, from the share of answers that had a mistake."""
+    share = wrong_replies / replies
+    if share <= MAX_WRONG_EXCELLENT:
+        return EXCELLENT
+    return GOOD if share <= MAX_WRONG_GOOD else POOR
 
 
 def score_conversation(learner_lines: list[str], feedback: dict) -> dict:
-    """Score 0-100 for accuracy, fluency and vocabulary, plus a weighted overall score.
+    """The result of a call, computed in plain code from the review.
 
-    - accuracy: share of replies without a correction. Needs the AI review, so it is
-      None when the review could not run (Ollama offline).
-    - fluency: average reply length against a target of 12 words.
-    - vocabulary: distinct words used against a target of 40.
-    - overall: 50% accuracy + 25% fluency + 25% vocabulary (or the mean of the last two).
+    - wrong_replies: answers with at least one mistake; corrections counts every mistake.
+    - overall: percentage of answers without a mistake.
+    - label: the same share as one word.
+
+    Without an AI review nothing is known about mistakes: overall is None and label is empty.
     """
     replies = len(learner_lines)
     words = [word.lower() for line in learner_lines for word in WORD.findall(line)]
-    unique_words = len(set(words))
-    # Count every mistake (several can sit in one sentence), as the review screen does.
-    corrections = sum(
-        len(item.get("mistakes") or [item]) for item in feedback.get("corrections") or []
-    )
-    reviewed = bool(feedback.get("reviewed"))
-
-    fluency = (
-        round(min(1.0, (len(words) / replies) / TARGET_WORDS_PER_REPLY) * 100) if replies else 0
-    )
-    vocabulary = round(min(1.0, unique_words / TARGET_UNIQUE_WORDS) * 100)
-    accuracy = None
-    if reviewed and replies:
-        accuracy = round((1 - 0.6 * min(corrections, replies) / replies) * 100)
-
-    if accuracy is None:
-        overall = round((fluency + vocabulary) / 2)
-    else:
-        overall = round(accuracy * 0.5 + fluency * 0.25 + vocabulary * 0.25)
+    items = feedback.get("corrections") or []
+    wrong_replies = min(replies, len({item.get("original") for item in items}))
+    known = bool(feedback.get("reviewed")) and replies > 0
 
     return {
-        "overall": overall,
-        "label": _label(overall),
-        "accuracy": accuracy,
-        "fluency": fluency,
-        "vocabulary": vocabulary,
+        "overall": round((1 - wrong_replies / replies) * 100) if known else None,
+        "label": result_label(replies, wrong_replies) if known else "",
         "replies": replies,
+        "wrong_replies": wrong_replies,
+        "corrections": sum(len(item.get("mistakes") or [item]) for item in items),
         "words": len(words),
-        "unique_words": unique_words,
-        "corrections": corrections,
+        "unique_words": len(set(words)),
     }

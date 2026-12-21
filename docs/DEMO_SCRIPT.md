@@ -134,21 +134,15 @@ followed by the rule.
 ## Scene 6: The review (2:30–3:10)
 
 **SCREEN:** The **Call review** page:
-1. The score at the top: overall, then **Accuracy**, **Fluency** and **Vocabulary**.
-2. A table: **Mistake type · × · Priority** (High / Medium / Low).
-3. Each sentence with the wrong words **crossed out in red** and the fix **in green**.
-4. Tap **Why?** under one mistake to show the short rule.
-5. Tap **🔊 Listen to my mistakes**, let it play for a few seconds, then stop.
-6. Tap **Show full conversation ▾**, scroll a little, then close it.
+1. The result at the top: one word and "Mistakes in 2 of your 4 answers".
+2. The whole conversation. Answers with a mistake are **red**.
+3. Tap a red answer: the wrong words are crossed out, the fix is **green**, with a short rule.
+4. Tap **🔊 Listen to my mistakes**, let it play for a few seconds, then stop.
 
 **SAY:**
-> "This is my review. First a score: accuracy, fluency and vocabulary. Then my mistakes,
-> grouped by type and sorted by priority, so I know what to work on first. Red is what I
-> said, green is the correct version, and if I want the rule, I tap 'Why?'. I can also
-> listen to it, or read the whole conversation again."
->
-> "Every correction is checked twice by the AI before it's shown, so I don't learn
-> something wrong."
+> "This is my review. First the result: one word, and how many of my answers had a mistake.
+> Then our whole conversation. My wrong answers are red. I tap one, and I see how to say it
+> correctly and why. I can also listen to my mistakes."
 
 **SCREEN:** Go back. The new call is now at the top of **Recent calls**.
 

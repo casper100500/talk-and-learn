@@ -19,7 +19,7 @@ def says_goodbye(text: str, phrases: tuple[str, ...]) -> bool:
     return any(f" {normalize_text(phrase)} " in padded for phrase in phrases)
 
 
-MAX_CALL_CORRECTIONS = 8
+MAX_CALL_CORRECTIONS = 20
 
 
 def call_corrections(lines: list[str], data: dict) -> list[dict]:

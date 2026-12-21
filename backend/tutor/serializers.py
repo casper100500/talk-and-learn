@@ -92,19 +92,21 @@ class FeedbackSerializer(serializers.Serializer):
     title = serializers.CharField(required=False, allow_blank=True)
     corrections = CorrectionSerializer(many=True)
     reviewed = serializers.BooleanField(
-        help_text="False when the AI review could not run; then accuracy is not scored."
+        help_text="False when the AI review could not run; then the call has no result."
     )
 
 
 class ScoreSerializer(serializers.Serializer):
-    """Scores from 0 to 100, computed in plain code from what the learner said."""
+    """The result of a call, computed in plain code from the review."""
 
-    overall = serializers.IntegerField()
-    label = serializers.CharField()  # type: ignore[assignment]
-    accuracy = serializers.IntegerField(allow_null=True)
-    fluency = serializers.IntegerField()
-    vocabulary = serializers.IntegerField()
+    overall = serializers.IntegerField(
+        allow_null=True, help_text="Percentage of answers without a mistake; null without a review."
+    )
+    label = serializers.CharField(  # type: ignore[assignment]
+        allow_blank=True, help_text="Excellent, Good or Poor; empty without a review."
+    )
     replies = serializers.IntegerField()
+    wrong_replies = serializers.IntegerField(help_text="Answers with at least one mistake.")
     words = serializers.IntegerField()
     unique_words = serializers.IntegerField()
     corrections = serializers.IntegerField()
@@ -241,7 +243,9 @@ class CallSummarySerializer(serializers.Serializer):
     replies = serializers.IntegerField()
     mistakes = serializers.IntegerField()
     reviewed = serializers.BooleanField()
-    score = serializers.IntegerField(allow_null=True)
+    result = serializers.CharField(
+        allow_blank=True, help_text="Excellent, Good or Poor; empty without a review."
+    )
 
 
 class CallListSerializer(serializers.Serializer):

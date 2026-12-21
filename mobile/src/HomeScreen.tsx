@@ -33,7 +33,7 @@ export function HomeScreen({ token, language, onOpen, onChangeLanguage, onSettin
 
   const stats = progress?.languages.find((item) => item.code === language.code);
   const t = strings(language.code);
-  const callLine = stats?.calls ? t.callLine(stats.calls, stats.average_score) : t.callLineEmpty;
+  const callLine = stats?.calls ? t.callLine(stats.calls) : t.callLineEmpty;
   const practiceLine = stats?.mistakes ? t.practiceLine(stats.mistakes, stats.mastered) : t.practiceLineEmpty;
   const progressLine = progress ? t.progressLine(progress.calls.completed, progress.sentences.answered) : t.progressLineEmpty;
 

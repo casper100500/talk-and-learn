@@ -104,7 +104,7 @@ def test_call_has_no_fixed_length_and_goodbye_ends_it(_post, _transcribe, auth_c
     assert last["completed"]
     assert last["reply"] == FAREWELL_MESSAGE  # Mira answers the goodbye before the review
     assert last["score"]["replies"] == 8
-    assert last["score"]["accuracy"] is None  # Ollama offline, so no AI review
+    assert last["score"]["overall"] is None  # Ollama offline, so no AI review
     # opening + 8 learner turns + 7 replies + the goodbye
     assert ConversationTurn.objects.filter(conversation_id=conversation_id).count() == 17
     runs = ModelRun.objects.filter(conversation_id=conversation_id)

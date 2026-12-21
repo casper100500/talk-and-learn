@@ -481,7 +481,7 @@ class Tutor:
     def feedback(self, conversation: Conversation) -> dict:
         """Review each learner line separately, double-check every correction, then summarise.
 
-        reviewed is False only when Ollama could not be reached at all, so accuracy is not scored.
+        reviewed is False only when Ollama could not be reached at all, so the call has no result.
         """
         if get_client().reviews_whole_call:
             return self._call_feedback(conversation)
